@@ -166,9 +166,9 @@ Per-lever savings: [`moonblokz-blockchain-architecture.md`](./moonblokz-blockcha
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 000 B | 120 464 B | 140 584 B | 21 032 B ✅ |
-| `bls-min-sig` | 258 | 57 820 B | 98 448 B | 215 416 B | 22 228 B ✅ |
-| `bls-min-pk` | 211 | 72 410 B | 85 072 B | 209 356 B | 21 014 B ✅ |
+| Schnorr (default) | 1 000 | 37 000 B | 120 464 B | 140 604 B | 21 032 B ✅ |
+| `bls-min-sig` | 258 | 57 820 B | 98 448 B | 215 436 B | 22 228 B ✅ |
+| `bls-min-pk` | 211 | 72 410 B | 85 072 B | 209 400 B | 21 014 B ✅ |
 
 Re-fitted by Story 12.1 (DEC-297) to 800 / 240 / 95 once the node measured its own build, and restored to exactly 1 000 / 258 / 211, the probe-model profiles, by Story 12.2's stack diet (DEC-300): the rp2040 chain-config write works on bytes (DEC-299), genesis builds its blocks in place (DEC-301), and the evidence check builds its key array in place (DEC-302). The profiles live in the board binary (`moonblokz-node-rp2040` `MAX_NODES`) and the footprint probe follows them.
 
