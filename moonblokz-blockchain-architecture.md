@@ -860,19 +860,19 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 
 ### 7.3 264 KB SRAM full allocation
 
-Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after Story 7.4 (Story 7.4's mempool drive removes the stored expiry, DEC-363: −1 024 B static RAM, +2 824 / 2 764 / 2 788 B node flash (its code review included), the peaks unchanged; Story 7.1's 4-byte available-UTXO bitfield, DEC-318, −16 800 B static RAM; after Story 12.2's stack diet the margins were 3 649 / 4 499 / 2 857 B; Story 7.2 adds no static RAM, +692…732 B flash and +8 B to the `bls-min-sig` peak; Story 7.7's late-node hold count adds +1 000 / 264 / 216 B static RAM, +224…304 B flash and −8 / +32 / 0 B to the peaks; Story 7.3's mempool link, DEC-351, counts the measured 24 304 B mempool in the blockchain task pool in place of the 24 883 B reservation line, and adds +4 024 / 12 984 / 5 128 B flash and +40 / +296 / +40 B to the peaks), at each scheme's RP2040 profile (§12.2), in bytes; 264 KB = 270 336 B. The blockchain task runs on Core 0's main stack and the blockchain lives in its task's `TaskStorage`, with the real rp2040 storage. (Stories 6.17–6.7 measured the probe model, with an opaque storage and the blockchain task on Core 1: margins 4 373 / 101 / 21 B at 1 000 / 258 / 211 nodes.)
+Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after Story 7.5's node seed (DEC-377: the 32-byte seed in the boot path and among the task's by-value arguments, task pool +24 / +16 / +16 B, `Blockchain` −8 / 0 / 0 B, node peaks +56 / +104 / +80 B; before it the margins were 21 032 / 22 228 / 21 014 B), Story 7.4 (Story 7.4's mempool drive removes the stored expiry, DEC-363: −1 024 B static RAM, +2 824 / 2 764 / 2 788 B node flash (its code review included), the peaks unchanged; Story 7.1's 4-byte available-UTXO bitfield, DEC-318, −16 800 B static RAM; after Story 12.2's stack diet the margins were 3 649 / 4 499 / 2 857 B; Story 7.2 adds no static RAM, +692…732 B flash and +8 B to the `bls-min-sig` peak; Story 7.7's late-node hold count adds +1 000 / 264 / 216 B static RAM, +224…304 B flash and −8 / +32 / 0 B to the peaks; Story 7.3's mempool link, DEC-351, counts the measured 24 304 B mempool in the blockchain task pool in place of the 24 883 B reservation line, and adds +4 024 / 12 984 / 5 128 B flash and +40 / +296 / +40 B to the peaks), at each scheme's RP2040 profile (§12.2), in bytes; 264 KB = 270 336 B. The blockchain task runs on Core 0's main stack and the blockchain lives in its task's `TaskStorage`, with the real rp2040 storage. (Stories 6.17–6.7 measured the probe model, with an opaque storage and the blockchain task on Core 1: margins 4 373 / 101 / 21 B at 1 000 / 258 / 211 nodes.)
 
 | Consumer | Schnorr (1 000 nodes) | `bls-min-sig` (258) | `bls-min-pk` (211) | Basis |
 |---|---:|---:|---:|---|
-| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 120 464 | 98 448 | 85 072 | measured (node ELF; the mempool 23 280 B, §6.8) |
+| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 120 488 | 98 464 | 85 088 | measured (node ELF; the mempool 23 280 B, §6.8) |
 | node statics (USB console, executor pools, channels) | 7 872 | 7 872 | 7 872 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation |
-| Core 0 main stack (blockchain task), required | 37 000 | 57 820 | 72 410 | §8, node-ELF peak × 1.25 |
+| Core 0 main stack (blockchain task), required | 37 070 | 57 950 | 72 510 | §8, node-ELF peak × 1.25 |
 | moonblokz-radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | moonblokz-crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **249 304** | **248 108** | **249 322** | |
-| **Margin** (270 336 − total) | **21 032** ✅ | **22 228** ✅ | **21 014** ✅ | |
+| **Total** | **249 398** | **248 254** | **249 438** | |
+| **Margin** (270 336 − total) | **20 938** ✅ | **22 082** ✅ | **20 898** ✅ | |
 
 **Radio figure:** `memory-config-medium` is counted at its source-confirmed ~60 KB (`moonblokz-radio-lib` README + `lib.rs` profile consts); an earlier ~30-40 KB estimate under-counted it and made the BLS default appear feasible.
 
@@ -1053,11 +1053,11 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 000 B | 120 464 B | 140 604 B | 21 032 B ✅ |
-| `bls-min-sig` | 258 | 57 820 B | 98 448 B | 215 436 B | 22 228 B ✅ |
-| `bls-min-pk` | 211 | 72 410 B | 85 072 B | 209 400 B | 21 014 B ✅ |
+| Schnorr (default) | 1 000 | 37 070 B | 120 488 B | 140 976 B | 20 938 B ✅ |
+| `bls-min-sig` | 258 | 57 950 B | 98 464 B | 216 188 B | 22 082 B ✅ |
+| `bls-min-pk` | 211 | 72 510 B | 85 088 B | 210 032 B | 20 898 B ✅ |
 
-The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits are 1 436 / 451 / 524.
+The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits are 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 
 Node flash stays far inside the ~800 KB left for code beside the 600 block slots, so `MAX_BLOCKS = 600` keeps its headroom.
 
