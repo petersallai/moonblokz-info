@@ -16,16 +16,6 @@ The behavioral requirements (FR1–FR72) remain anchored in [`moonblokz-blockcha
 - Frontmatter from the originating workflow output was stripped during import; the body below is otherwise byte-identical to the source artifact at import time.
 - **2026-10-10 single source:** `_bmad-output/planning-artifacts/architecture.md` is now a symbolic link to this file, so BMAD workflows read and edit it directly and no separate copy is kept. The two copies had drifted in both directions; they were merged by keeping this file's English wording, `MAX_NODES` roster note, mempool `own_node_id`, 72 B `ChainHeadEntry`, RAM budget and decision row 24, and taking from the BMAD copy the Story 5.10 init model (single `init`, `initialize_from_storage(&mut self, now) -> InitOutcome`), `NextCall` without `Immediate`, the `connected`-only `flags` note, and the as-built FR59 restart stack row — each checked against `moonblokz-blockchain/src`.
 
-## Working Artifacts (Iteration History)
-
-The step-by-step iteration HTML outputs are preserved at the repository root and provide the full Mermaid diagrams, bit-level data layout tables, and intermediate reasoning across the architecture work:
-
-- `step5-architecture.html` — crate-split architecture, mempool/vote API, PRNG hierarchy, sequence diagrams (FR14, FR45, FR23, FR43).
-- `step6-architecture.html` — internal module structure (15 + 1 modules), const generic catalog, sized data structure catalog, RAM budget, stack-frame analysis.
-- `step7-architecture.html` — FR1–FR69 coverage matrix, gap analysis, RAM-budget verification, FR62 simulator-compatibility check.
-
-These HTMLs are the iteration history; this `moonblokz-blockchain-architecture.md` is the consolidated normative reference.
-
 ## Related Knowledge-Base Documents
 
 - [`moonblokz-blockchain-prd.md`](./moonblokz-blockchain-prd.md) — authoritative FR1–FR72 functional requirements and NFR1–NFR26 Non-Functional Requirements that this architecture realizes.
@@ -38,7 +28,7 @@ These HTMLs are the iteration history; this `moonblokz-blockchain-architecture.m
 
 ## Architecture Decision Document — `moonblokz-blockchain` and Related Crates
 
-_Workflow: BMAD `bmad-create-architecture`. Steps 1-8 complete (2026-05-19 → 2026-06-17). Step-by-step working artifacts preserved at `step5-architecture.html`, `step6-architecture.html`, `step7-architecture.html`._
+_Workflow: BMAD `bmad-create-architecture`. Steps 1-8 complete (2026-05-19 → 2026-06-17); the step-by-step working artifacts are listed in Appendix A._
 
 ## Workflow Inputs Summary
 
@@ -183,19 +173,42 @@ Outcomes use `BlockView<'_>` to keep enum variants small (~16 B borrow), not 2 K
 
 Support messages are off-chain and have no chain-types type: the inbound `SupportView<'a>` and the outbound `SupportMessage` are the blockchain's own, in `approval.rs` (DEC-229, DEC-215; §3.1, §3.2).
 
-### 2.3 PRNG sub-seed derivation hierarchy (FR33)
+### 2.3 Node seed and sub-seed derivation (FR63)
 
 ```mermaid
 graph TB
-    Root["Blockchain root PRNG (Xoshiro256PlusPlus, 256-bit state)<br/>Seeded from the bridge-supplied unpredictable prng_seed (DEC-230, DEC-296)"]
-    Mempool["Mempool sub-seed<br/>FR33 random eviction"]
+    Key["Private key, loaded at boot (FR68)"]
+    Rosc["RoscRng: 32 bytes per boot"]
+    Harness["Test, simulator or harness: any known seed"]
+    Seed["node_seed: [u8; 32]<br/>Blockchain::init parameter, never stored, never logged"]
+    Mempool["mempool<br/>FR33 eviction stream (Mempool)"]
+    Dedupe["support-dedupe<br/>FR26 relay-dedupe salt (first 8 bytes)"]
+    Redis["redissemination<br/>FR13 choice stream (Blockchain)"]
+    Exchange["exchange<br/>FR43 responder stream (Story 10.4)"]
 
-    Root -->|"derive_subseed('mempool')"| Mempool
+    Key -->|"node_seed(): SHA-256(node-seed/v1 ‖ key ‖ entropy)"| Seed
+    Rosc --> Seed
+    Harness --> Seed
+    Seed -->|"derive_subseed(label)"| Mempool
+    Seed -->|"derive_subseed(label)"| Dedupe
+    Seed -->|"derive_subseed(label)"| Redis
+    Seed -->|"derive_subseed(label)"| Exchange
 ```
 
-The mempool sub-crate receives a sub-seed during initialization; the blockchain retains the root (the vote sub-crate is fully deterministic and takes no sub-seed). FR50 replay ordering is deterministic too and takes none; the earlier `replay` sub-seed was dropped (DEC-201). This ensures deterministic, reproducible PRNG behavior across the system without coupling the sub-crates to each other.
+The blockchain takes one 32-byte construction seed, `node_seed`, as a parameter of `Blockchain::init` and stores no root (DEC-377). Every randomized consumer owns its own stream (DEC-310's principle), seeded from `derive_subseed(&node_seed, label) = SHA-256("MoonBlokz/subseed/v1" ‖ node_seed ‖ label)` through the linked `calculate_hash`. The derivation is one-way and domain-separated: Xoshiro's state is recoverable in principle from enough observed draws, and eviction and FR13 choices are observable, so a recovered stream must reveal neither the seed nor a sibling — the secret FR26 salt included. A Xoshiro256PlusPlus stream is seeded `from_seed` with the full 256-bit sub-seed. No stream is reseeded at a DEC-205 re-entry.
 
-**Algorithm choice (2026-06-27 revision).** The original Step 4 framing named WyRand u64 as the root PRNG. The 2026-06-27 implementation pass (Story 1.3) substituted Xoshiro256PlusPlus (Blackman & Vigna, 2018, via the `rand_xoshiro` crate) for the same root + sub-seed-derivation role. The substitution is contained: it does not change the public `derive_subseed(label) -> u64` contract or the sub-crate integration (each sub-crate still receives an opaque `u64` and chooses its own internal PRNG). Rationale: significantly higher statistical quality (PractRand >2 TB vs. ~32 GB) at negligible cost on RP2040 (+24 B per instance, comparable cycle budget per `next_u64`, no new transitive deps beyond `rand_xoshiro` + `rand_core`, both `no_std` with `default-features = false`).
+| Label | Consumer | Holder |
+|---|---|---|
+| `mempool` | FR33 random eviction (DEC-090) | `Mempool` (`init` takes the `[u8; 32]` sub-seed) |
+| `support-dedupe` | FR26 relay-dedupe salt, the sub-seed's first 8 bytes (DEC-230) | `SupportDedupe` |
+| `redissemination` | FR13 re-dissemination choice (DEC-310, DEC-376) | `Blockchain`, a 32 B Xoshiro256PlusPlus |
+| `exchange` | FR43 exchange responder | Story 10.4 |
+
+A new randomized consumer adds a label here. **Never seeded**, because consensus or reproducibility depends on them: the ADR-015 approval subgroup (chain-derived, DEC-192), FR38 creator order, FR50 replay order (DEC-201 dropped its `replay` sub-seed), FR45 assembly order, FR19 parent-recovery selection, and signing (BIP-340 with zero auxiliary randomness, DEC-235; BLS is deterministic).
+
+**Production seed (DEC-377, amending DEC-296).** `node_seed = SHA-256("MoonBlokz/node-seed/v1" ‖ private_key ‖ entropy)`, computed by the hardware-free `moonblokz_node_runtime::node_seed(private_key, entropy) -> [u8; 32]`. The seed is the board's to supply, through the runtime; the blockchain only takes the 32 bytes and derives the sub-seeds, so which entropy is good stays a hardware question: a board with a cryptographic TRNG may pass its output through `node_seed` or directly. The RP2040 firmware passes 32 bytes of `RoscRng` where it loads the key, before `Crypto::new` takes it, and keeps no copy of the key (FR68). The key gives secrecy and per-node difference even if the ring oscillator is weak; the entropy gives per-boot freshness, so a stream recovered in one boot, and the dedupe salt, expire at the next. A node need not repeat its seed across restarts: replay (FR63, NFR25, NFR26) lives in test, simulator and harness environments, which pass a known seed. **The seed is never logged**: FR64's initialization record carries a fingerprint, the leading bytes of `SHA-256("MoonBlokz/seed-fingerprint/v1" ‖ node_seed)`, and a replay takes the seed from the harness. The radio library seeds its own streams from a separate `u64` today; DEC-377 recommends deriving it from the same `node_seed` (label `radio`, one stream per radio component) in the Epic 12 radio story.
+
+**Algorithm choice (2026-06-27 revision).** The original Step 4 framing named WyRand u64 as the root PRNG; Story 1.3 substituted Xoshiro256PlusPlus (Blackman & Vigna, 2018, via the `rand_xoshiro` crate) for significantly higher statistical quality (PractRand >2 TB vs. ~32 GB) at negligible cost on the RP2040 (no new transitive dependencies beyond `rand_xoshiro` and `rand_core`, both `no_std` with `default-features = false`). Since DEC-377 it is the per-consumer stream generator only: there is no root PRNG, and a sub-seed is a 32-byte SHA-256 output instead of the earlier linear `seed XOR FNV(label)` `u64`.
 
 **Vote sub-seed removal (2026-07-04 revision).** The hierarchy originally derived a third sub-seed, `derive_subseed('vote')`, reserved for FR38 creator ordering (AR11). Story 3.3 shipped FR38 fully deterministic (descending accumulated vote, ascending node-id tie-break), ADR-015's approval-subgroup seed is chain-derived (`H("MBSEED" ‖ proposed_sequence ‖ circulating_currency(p − 1) ‖ proposer_node_id)`, DEC-192) inside the blockchain crate, and Epics 8–9 introduce no non-deterministic path — no planned story consumes vote-side randomness. The vote sub-seed, `VoteEngine::new`'s `sub_seed` parameter, and the engine's stored PRNG were removed; `moonblokz-vote` no longer depends on `rand_xoshiro`.
 
@@ -207,7 +220,7 @@ The full Step 5 HTML contains 4 sequence diagrams for FR14 (transaction intake),
 
 ## 3. Public API (Step 5)
 
-### 3.1 `Blockchain<C, S, X, ...>` struct + 20 public methods
+### 3.1 `Blockchain<C, S, X, ...>` struct + 21 public methods
 
 ```rust
 pub struct Blockchain<
@@ -243,7 +256,7 @@ impl<...> Blockchain<...> {
         crypto: C, storage: S, chain_config: X,
         local_node_id: u32,
         node_zero_public_key: [u8; PUBLIC_KEY_SIZE],
-        prng_seed: u64,
+        node_seed: [u8; 32],                   // never stored; every sub-seed derives from it (§2.3, DEC-377)
     ) -> &mut Self;
 
     /// FR54 — node-#0 genesis bootstrap, run as a plain `&mut self` method on an
@@ -305,7 +318,7 @@ impl<...> Blockchain<...> {
     // === Tick (1) ===
     pub fn on_tick(&mut self, now: u64) -> CallResult<TickOutcome>;
 
-    // === Read-only (12) — no NextCall ===
+    // === Read-only (13) — no NextCall ===
     // Each query returns a `Result` so the FR1 / FR42 not-ready case stays distinct
     // from the domain answer (e.g. FR42 not-available); the error enums carry `NotReady`.
     pub fn query_block_by_hash(&self, hash: &[u8; 32]) -> Result<BlockView<'_>, BlockQueryError>;   // FR42
@@ -313,6 +326,7 @@ impl<...> Blockchain<...> {
     pub fn query_transaction_state(&self, tx_hash: &[u8; 32]) -> Result<TransactionState, TxStateQueryError>; // FR40
     pub fn query_balance(&self, node_id: u32) -> Result<u64, BalanceQueryError>;                     // FR41
     pub fn query_top_mempool_items(&self, snapshot_hash_crc32s: &[u32]) -> Option<TransactionView<'_>>; // FR43 (annotation); not-ready gating shaped in Epic 10
+    pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the FR13 addendum's bytes, read by the bridge in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
     pub fn is_block_known(&self, hash: &[u8; 32]) -> bool;
     pub fn is_transaction_known(&self, hash: &[u8; 32]) -> bool;
     pub fn current_phase(&self) -> LifecyclePhase;
@@ -339,6 +353,7 @@ pub enum ReceiveBlockOutcome {
     Rejected(RejectReason),                                           // FR10 Invalid-evidence / Out-of-window — names the outcome, never a cause (cause → FR64 log)
     AcceptedSilently,                                                 // FR16 storage-only
     AcceptedAndSendSupport(SupportMessage),                           // FR12 deviance support (Story 6.4) — owned, no lifetime (DEC-215)
+    AcceptedAndSendReDisseminatedTx([u8; 32]),                        // FR13 addendum (Story 7.5): the chosen entry's hash, bytes via mempool_transaction (DEC-316, DEC-378)
     // FR19 parent-recovery is NOT a ReceiveBlockOutcome (revised 2026-07-12,
     // Story 4.4): it is scheduler-driven, not a reaction to the just-received
     // block — it is emitted from on_tick as TickOutcome::SendParentRecoveryRequest,
@@ -363,7 +378,7 @@ pub enum ReceiveSupportOutcome {                                   // FR26 (Stor
 // produced by `process_genesis`; see §3.6 and decision row 19.)
 ```
 
-`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the bridge frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds.
+`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the bridge frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. Story 7.5 adds two steps around it: FR15's re-evaluation of the Deferred entries runs first, once per call in which FR32 step (3) ran, Ready only (DEC-371), and FR13 last, only while the outcome is still `AcceptedSilently` — when support is due, FR13 does not run in that call and nothing is held for a later one (DEC-378). The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds.
 
 ### 3.3 Mempool sub-crate API
 
@@ -374,8 +389,8 @@ pub struct Mempool<
 > { /* compact_buffer + index + sub-seed PRNG */ }
 
 impl<...> Mempool<...> {
-    pub fn init(slot: &mut MaybeUninit<Self>, sub_seed: u64, own_node_id: u32) -> &mut Self; // in place only (DEC-351)
-    pub fn try_add(&mut self, tx: TransactionView<'_>, transaction_fee: u64, is_deferred: bool, is_verified: bool) -> AddResult;
+    pub fn init(slot: &mut MaybeUninit<Self>, sub_seed: [u8; 32], own_node_id: u32) -> &mut Self; // in place only (DEC-351); the `mempool` sub-seed (DEC-377)
+    pub fn try_add(&mut self, tx: TransactionView<'_>, transaction_fee: u64, is_deferred: bool, is_verified: bool, is_scan_pending: bool) -> AddResult; // is_scan_pending: DEC-373
     pub fn get_by_hash(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>;
     pub fn contains(&self, hash: &[u8; 32]) -> bool;
     pub fn verified_by_hash(&self, hash: &[u8; 32]) -> bool;           // FR9 verified-entry skip (DEC-364)
@@ -383,7 +398,9 @@ impl<...> Mempool<...> {
     pub fn defer_where(&mut self, pred: impl FnMut(&TransactionView<'_>) -> bool) -> u16;  // FR32 (2): spent UTXO input (DEC-366)
     pub fn clear(&mut self);                                           // DEC-205 re-entry (DEC-315)
     pub fn clear_verified(&mut self);                                  // each undo of the active head (DEC-364)
-    pub fn recheck_eligibility(&mut self, balance_check: impl Fn(u32) -> u64); // retired by FR15 in Story 7.5 (DEC-314)
+    pub fn deferred_from(&self, slot: usize) -> Option<(usize, TransactionView<'_>, bool)>; // FR15 cursor: the first Deferred entry at or after `slot`, with its scan-pending mark (DEC-371, DEC-373)
+    pub fn settle_deferred(&mut self, slot: usize, promote: bool, verified: bool); // FR15: Promoted or Remains-Deferred, ORs the verified bit, clears scan-pending (DEC-374)
+    pub fn choose_eligible(&self, qualifies: impl FnMut(&TransactionView<'_>, u64) -> bool, draw: impl FnOnce() -> u64) -> Option<TransactionView<'_>>; // FR13: own-first uniform choice, `draw` only when one qualifies (DEC-376)
     pub fn eligible_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_;
     pub fn entries_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_; // Deferred included: FR14 key search (DEC-351)
     pub fn top_n_for_exchange(&self, n: usize) -> impl Iterator<Item = (TransactionView<'_>, u64)> + '_;
@@ -397,6 +414,8 @@ impl<...> Mempool<...> {
 ```
 
 Built in Story 7.4 (`moonblokz-mempool` `src/lib.rs`): `remove_where`, `defer_where`, `clear`, `verified_by_hash`, `clear_verified` and `try_add`'s `is_verified`; the top-N iterator iterates by strict succession (DEC-368); `confirm_by_block_acceptance` and the stored expiry are removed (DEC-363). The blockchain drives them from `api/mempool_drive.rs`: `Blockchain::confirm_in_mempool` (step (2) through `confirms` in `api/duplicate.rs`, then DEC-366's `defer_where` through `shares_utxo_input`), called by `commit_block`; `readd_to_mempool` (`clear_verified`, then step (1), skipping a transaction whose key an entry already holds, through `same_key`, DEC-370), called by `undo_committed_block`; `expire_mempool` (step (3) through `expired`, over the window functions `anchor_outside` / `utxo_outside` that `api/step.rs` shares with the step), called by `promote_head_extension`, `commit_switch` and `restore_original`. `reenter_collecting` calls `clear`, `classify_and_admit` passes `is_verified = !is_deferred`, and `signatures_known_valid` in `api/step.rs` consults `verified_by_hash`.
+
+Story 7.5 retires `recheck_eligibility` (DEC-314) and adds the FR15 cursor and the FR13 choice. Index slots are stable across an FR15 pass: neither `deferred_from` nor `settle_deferred` compacts, and DEC-373's removal moves buffer offsets, never an entry's slot. `choose_eligible` passes each non-Deferred entry with its stored fee to the blockchain's qualification closure and picks `draw() % count` in slot order among the qualifying own entries if any, else among all; the fee rule lives in the blockchain, the own rule and the draw in the crate, which already owns `is_own` (FR30, DEC-376).
 
 ### 3.4 Vote sub-crate API
 
@@ -500,7 +519,7 @@ Note (post-genesis-redesign): construction itself is now unified in the single `
 | # | Question | Decision | Rationale |
 |---|---|---|---|
 | 1 | Should `node_zero_pk` be a parameter to every init method? | **Yes** — it is an `init` parameter, so every boot path has it | Code-level bootstrap-of-trust protection: during stored-chain validation, `node_zero_pk` must come from an out-of-band trusted source; otherwise corrupted storage could provide a false trust anchor. On the RP2040 it is baked into the board build (`MOONBLOKZ_NODE_ZERO_PUBLIC_KEY`, DEC-291). |
-| 2 | Entropy-source trait or simple `prng_seed: u64`? | **`prng_seed: u64`** | The bridge layer is responsible for producing the seed (on the RP2040 `RoscRng`, DEC-296). The blockchain simply accepts the `u64`. **Since Story 6.5 the seed must be unpredictable** (hardware entropy such as ROSC jitter, not a function of the node id or the restart count alone): the FR26 relay-dedupe salt is derived from it (DEC-230). |
+| 2 | Entropy-source trait or a plain seed parameter? | **`node_seed: [u8; 32]`** (`prng_seed: u64` until Story 7.5, DEC-377) | The bridge layer produces the seed: on the RP2040 `moonblokz_node_runtime::node_seed` hashes the private key with 32 bytes of `RoscRng` (DEC-296 as amended by DEC-377), so it is secret and fresh per boot, as the FR26 relay-dedupe salt derived from it requires (DEC-230). The blockchain derives its sub-seeds from it (§2.3) and stores no root. |
 | 3 | Should `own_node_id` be a parameter to the genesis bootstrap? | **Implicit 0** — `process_genesis` requires the instance's `local_node_id == 0` (else `LocalNodeIdNotZero`), rather than taking a separate id | The genesis context is by definition “I am node #0”. The trust anchor (`node_zero_public_key`) is supplied once at `init`. |
 | 4 | What is the state of `chain_config: X` at genesis? | **Empty-state implementor**; `initial_chain_config_bytes` is retained during `process_genesis` and emitted as Block #1 in the same call | The `chain_config` becomes authoritative content when Block #1 is built. Durable-lock semantics land in Story 5.6. |
 | 5 | `storage: S` preconditions in the 3 cases | genesis: **empty**; join: **empty**; restart: **non-empty + well-formed** | The init method returns a `Rejected` outcome if the precondition is not met; it does not panic. |
@@ -768,7 +787,7 @@ pub(crate) struct SchedulerState {
 pub struct Mempool<const COMPACT_BYTES: usize, const MAX_ENTRIES: usize> {
     compact_buffer: [u8; COMPACT_BYTES],                // 20 160 B default
     index: [Option<IndexEntry>; MAX_ENTRIES],           // 128 × 24 B = 3 KB (u32 start/length, DEC-223; no stored expiry, DEC-363)
-    prng: Xoshiro256PlusPlus,                            // 32 B inner state (seeded from 8 B u64 sub-seed)
+    prng: Xoshiro256PlusPlus,                            // 32 B state, seeded from the 32 B `mempool` sub-seed (DEC-377)
     byte_usage: u32,
     entry_count: u16,
     own_node_id: u32,                                    // local owner classification input for FR33
@@ -777,7 +796,7 @@ pub struct Mempool<const COMPACT_BYTES: usize, const MAX_ENTRIES: usize> {
 // 24 304 B in Story 7.3, before DEC-363 removed the stored expiry)
 ```
 
-`IndexEntry` is private mempool storage metadata, not public API. It carries the FR30 storage fields (`start`, `length`, `hash_crc32`, `transaction_fee`) plus `is_deferred`, `is_verified` and `is_own`: 23 B of fields padded to 24 B, and `Option<IndexEntry>` is 24 B too through a bool niche. `hash_crc32` is IEEE CRC32 over the canonical transaction hash; lookup uses it only as a prefilter before full-hash verification, while FR43 replenishment uses it as the compact exclusion identifier. FR14's Duplicate-in-mempool is by uniqueness key (a registration's with its initializer, DEC-358), not by hash: the blockchain scans every entry, Deferred ones included, through the crate's read-only all-entries iteration and applies its own key predicate; the crate holds no key logic (DEC-351, Story 7.3). FR32 likewise passes blockchain predicates to the crate's generic `remove_where` (step (2)'s Already-confirmed relation, DEC-362; step (3)'s window rule, DEC-363) and `defer_where` (an entry spending a UTXO input of the joining block, DEC-366); `remove_where` compacts once per call that removed something. `is_verified` is set by `try_add`'s caller exactly for an Accepted-to-mempool entry (and by FR15's Promoted, Story 7.5), read by `verified_by_hash` (the CRC32 prefilter, then the full hash) in ready-state Tier 3 derivations, and cleared by `clear_verified` at each undo of the active head and by `clear` (DEC-364). The top-N iterator yields by strict succession over the total priority order (fee ratio, own, CRC, bytes, slot), so it needs no per-entry bitmap and holds for any `MAX_ENTRIES` (DEC-368). `Blockchain` owns the `Mempool` as a field, initialised in place inside `Blockchain::init` with the `mempool` sub-seed, and passes it its two capacity const generics (DEC-351). `transaction_fee` is the already-resolved fee supplied by the blockchain validation path at mempool admission, avoiding repeated UTXO block lookups during priority iteration and block assembly. There is no getter/accessor surface for this internal struct; module-local code and unit tests use direct field access to keep the embedded API surface small. No expiry is stored (DEC-363): FR32 step (3) parses each entry's own references — every anchor (transfer, registration, balance input) and every UTXO input's `block_sequence`, all byte-local under ADR-016 — and removes it when the next block `s = h + 1` could not include it (`anchor < s − W`, or `s − block_sequence ≥ W`), through the step's own window functions; this equals the PRD's `S_tail` bounds in every reachable ready state (DEC-209). Every entry thus expires by its references, at most about `2W` blocks after admission under FR14's `h + W` horizon (DEC-357). The FR33 ownership class is local: node-transfer and registration transactions are own when their initializer equals `own_node_id`; complex transactions are own when they have at least one input and either a balance input initializer or a balance output receiver equals `own_node_id`; UTXO-only and zero-input complex transactions are non-own. Offsets and lengths are `u32` (DEC-223, Story 6.15), so `COMPACT_BYTES` must be at least `MAX_BLOCK_SIZE` (FR56) and fit `u32`; `MAX_ENTRIES` is bounded by the `u16` entry count. `MAX_NODES` is intentionally not a mempool const generic: node-roster capacity belongs to `Blockchain` / `NodeInfo` and `VoteEngine`, while the mempool only needs the local `own_node_id` value to classify incoming transactions.
+`IndexEntry` is private mempool storage metadata, not public API. It carries the FR30 storage fields (`start`, `length`, `hash_crc32`, `transaction_fee`) plus `is_deferred`, `is_verified`, `is_scan_pending` (Story 7.5, DEC-373) and `is_own`: 24 B of fields, the fourth bool taking the former padding byte, and `Option<IndexEntry>` is 24 B too through a bool niche. `hash_crc32` is IEEE CRC32 over the canonical transaction hash; lookup uses it only as a prefilter before full-hash verification, while FR43 replenishment uses it as the compact exclusion identifier. FR14's Duplicate-in-mempool is by uniqueness key (a registration's with its initializer, DEC-358), not by hash: the blockchain scans every entry, Deferred ones included, through the crate's read-only all-entries iteration and applies its own key predicate; the crate holds no key logic (DEC-351, Story 7.3). FR32 likewise passes blockchain predicates to the crate's generic `remove_where` (step (2)'s Already-confirmed relation, DEC-362; step (3)'s window rule, DEC-363) and `defer_where` (an entry spending a UTXO input of the joining block, DEC-366); `remove_where` compacts once per call that removed something. `is_verified` is set by `try_add`'s caller when the intake dry-run verified every signature — every Accepted-to-mempool entry, and from Story 7.5 a Deferred one whose signatures all verified (DEC-374) — and ORed in by FR15's `settle_deferred`; it is read by `verified_by_hash` (the CRC32 prefilter, then the full hash) in ready-state Tier 3 derivations and in FR15's dry-run of the entry itself, and cleared by `clear_verified` at each undo of the active head and by `clear` (DEC-364). `is_scan_pending` is set by `try_add`'s caller for an admission through a window-scan read fault and cleared by `settle_deferred` (DEC-373). The top-N iterator yields by strict succession over the total priority order (fee ratio, own, CRC, bytes, slot), so it needs no per-entry bitmap and holds for any `MAX_ENTRIES` (DEC-368). `Blockchain` owns the `Mempool` as a field, initialised in place inside `Blockchain::init` with the `mempool` sub-seed, and passes it its two capacity const generics (DEC-351). `transaction_fee` is the already-resolved fee supplied by the blockchain validation path at mempool admission, avoiding repeated UTXO block lookups during priority iteration and block assembly. There is no getter/accessor surface for this internal struct; module-local code and unit tests use direct field access to keep the embedded API surface small. No expiry is stored (DEC-363): FR32 step (3) parses each entry's own references — every anchor (transfer, registration, balance input) and every UTXO input's `block_sequence`, all byte-local under ADR-016 — and removes it when the next block `s = h + 1` could not include it (`anchor < s − W`, or `s − block_sequence ≥ W`), through the step's own window functions; this equals the PRD's `S_tail` bounds in every reachable ready state (DEC-209). Every entry thus expires by its references, at most about `2W` blocks after admission under FR14's `h + W` horizon (DEC-357). The FR33 ownership class is local: node-transfer and registration transactions are own when their initializer equals `own_node_id`; complex transactions are own when they have at least one input and either a balance input initializer or a balance output receiver equals `own_node_id`; UTXO-only and zero-input complex transactions are non-own. Offsets and lengths are `u32` (DEC-223, Story 6.15), so `COMPACT_BYTES` must be at least `MAX_BLOCK_SIZE` (FR56) and fit `u32`; `MAX_ENTRIES` is bounded by the `u16` entry count. `MAX_NODES` is intentionally not a mempool const generic: node-roster capacity belongs to `Blockchain` / `NodeInfo` and `VoteEngine`, while the mempool only needs the local `own_node_id` value to classify incoming transactions.
 
 ### 6.9 Vote engine internals (recap)
 
@@ -816,8 +835,8 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 | lifecycle_phase | u8 | 1 |
 | Open deviation run (DEC-261) + re-entry flag (DEC-258) | u32 + bool | 5 |
 | SchedulerState | 5 × Option\<u64\> + u64 | 88 |
-| PRNG root | u64 | 8 |
-| **Subtotal (Schnorr)** | | **~86 426** |
+| FR13 `redissemination` stream (Story 7.5; no stored root, DEC-377) + FR15 re-evaluation flag (DEC-371) | Xoshiro256PlusPlus + bool | 33 |
+| **Subtotal (Schnorr)** | | **~86 451** |
 
 **Refreshed 2026-10-28.** Adds the DEC-185 active-set counter, the FR72 / DEC-184 exclusion markers, the circulating currency (DEC-192) and the DEC-189 requester LRU, and replaces the ApprovalAccumulator buffer with the DEC-195 per-support store: about +3.9 KB over the earlier ~95 KB. The marker and LRU sizes are estimates until Stories 6.13 and 10.4 fix them. **Refreshed 2026-10-29:** adds the DEC-198 non-conflict ring and the DEC-199 support-relay dedupe LRU, +1.7 KB. **Refreshed 2026-11-10:** `BlockEntry` 80 B (DEC-224, +2.4 KB) and the mempool's `u32` index (DEC-223, +1 KB in §7.3). Measured by Story 6.15 (`tools/footprint`, reference tier, against `main`): static RAM +2.4 KiB, flash +0.1 KiB, stack peaks unchanged; the mempool's +1 KB (32 B `Option<IndexEntry>`, measured with `size_of` on thumbv6m) shows once Epic 7 holds the mempool. **Refreshed 2026-11-11 (Story 6.4 ratification):** the active-set counter keeps the creator of the window tail for its next decrement (DEC-213) and the ring a monotone support floor `F` (DEC-219), +8 B; the ring is 208 B with 13 B entries or 256 B padded, which Story 6.4 measures. Measured by Story 6.4 (`tools/footprint`, reference tier, against `main`): static RAM +2216 B — the counter 2000 B and its tail creator 4 B, the packed ring 208 B and `F` 4 B — flash +1.7 KiB (53 248 B after the code-review fixes), `receive_block` stack 12.1 KB (+144 B; the evaluation's transient 1 KB returning-creator flags lie off the deepest path), `initialize_from_storage` 15.9 KB (+32 B), the `process_genesis` peak unchanged at 19.2 KB. **Refreshed 2026-11-13 (Story 6.5 ratification):** the support-relay dedupe is a FIFO with a 1 B cursor (DEC-231), +1 B. Measured by Story 6.5 (`tools/footprint`, reference tier, against `main`): static RAM +1 536 B (103 432 → 104 968 B; the cursor falls into padding), flash +3.3 KB with `receive_support` linked (it pulls in the multi-signature verification), `receive_support` stack 3 920 B, the `process_genesis` peak unchanged at 19 264 B. The flash growth, about ten times the story's estimate, was accepted by the Project Lead at the 6.5 code review (2026-11-13): FR26 (ii) needs the multi-signature verification, and Stories 6.6 / 6.7 use it anyway. The code review added the 8 B dedupe salt (DEC-230). **Refreshed 2026-11-17 (Story 6.6 ratification):** the `ApprovalAccumulator` keeps the ranked subgroup and the serialized supports (DEC-236), ~3 686 B instead of ~3 400 B, and `SchedulerState` gains the FR29 replay-insertion deadline (DEC-243, Story 8.4), +16 B. Measured by Story 6.6 (footprint probe, against `main`): static RAM +3 688 B (104 832 → 108 520 B), the accumulator alone; flash 66 676 → 67 844 B; every root within +24 B, the `process_genesis` peak unchanged (§8); the Schnorr margin drops to 4 381 B (§7.3) and the BLS profiles are re-fitted (§12.2). **Refreshed 2026-11-19 (Story 6.7):** `active_open_run` (4 B, DEC-261) and the `reentry_due` flag (1 B, DEC-258). Measured by Story 6.7 (footprint probe, against `main`): static RAM +8 B (108 520 → 108 528 B); flash 67 956 → 76 080 B (+8 124 B); the inline evidence check makes the FR3 pass the `bls-min-sig` stack peak, so its Core 1 grows to 57 KiB and its profile re-fits to 258 nodes (§8, §12.2, DEC-263); Schnorr margin 4 373 B. **Refreshed 2026-11-27 (Story 7.2 ratification):** the DEC-184 exclusion markers (~125 B here) become the DEC-337 late-node hold, a per-node `u8` count in `VoteEngine` beside `accumulated_vote` (DEC-338): `MAX_NODES` B (1 000 / 258 / 211 B on the reference profiles), built and measured by Story 7.7.
 
@@ -841,19 +860,19 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 
 ### 7.3 264 KB SRAM full allocation
 
-Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after Story 7.4 (Story 7.4's mempool drive removes the stored expiry, DEC-363: −1 024 B static RAM, +2 824 / 2 764 / 2 788 B node flash (its code review included), the peaks unchanged; Story 7.1's 4-byte available-UTXO bitfield, DEC-318, −16 800 B static RAM; after Story 12.2's stack diet the margins were 3 649 / 4 499 / 2 857 B; Story 7.2 adds no static RAM, +692…732 B flash and +8 B to the `bls-min-sig` peak; Story 7.7's late-node hold count adds +1 000 / 264 / 216 B static RAM, +224…304 B flash and −8 / +32 / 0 B to the peaks; Story 7.3's mempool link, DEC-351, counts the measured 24 304 B mempool in the blockchain task pool in place of the 24 883 B reservation line, and adds +4 024 / 12 984 / 5 128 B flash and +40 / +296 / +40 B to the peaks), at each scheme's RP2040 profile (§12.2), in bytes; 264 KB = 270 336 B. The blockchain task runs on Core 0's main stack and the blockchain lives in its task's `TaskStorage`, with the real rp2040 storage. (Stories 6.17–6.7 measured the probe model, with an opaque storage and the blockchain task on Core 1: margins 4 373 / 101 / 21 B at 1 000 / 258 / 211 nodes.)
+Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after Story 7.5's node seed (DEC-377: the 32-byte seed in the boot path and among the task's by-value arguments, task pool +24 / +16 / +16 B, `Blockchain` −8 / 0 / 0 B, node peaks +56 / +104 / +80 B; before it the margins were 21 032 / 22 228 / 21 014 B), Story 7.4 (Story 7.4's mempool drive removes the stored expiry, DEC-363: −1 024 B static RAM, +2 824 / 2 764 / 2 788 B node flash (its code review included), the peaks unchanged; Story 7.1's 4-byte available-UTXO bitfield, DEC-318, −16 800 B static RAM; after Story 12.2's stack diet the margins were 3 649 / 4 499 / 2 857 B; Story 7.2 adds no static RAM, +692…732 B flash and +8 B to the `bls-min-sig` peak; Story 7.7's late-node hold count adds +1 000 / 264 / 216 B static RAM, +224…304 B flash and −8 / +32 / 0 B to the peaks; Story 7.3's mempool link, DEC-351, counts the measured 24 304 B mempool in the blockchain task pool in place of the 24 883 B reservation line, and adds +4 024 / 12 984 / 5 128 B flash and +40 / +296 / +40 B to the peaks), at each scheme's RP2040 profile (§12.2), in bytes; 264 KB = 270 336 B. The blockchain task runs on Core 0's main stack and the blockchain lives in its task's `TaskStorage`, with the real rp2040 storage. (Stories 6.17–6.7 measured the probe model, with an opaque storage and the blockchain task on Core 1: margins 4 373 / 101 / 21 B at 1 000 / 258 / 211 nodes.)
 
 | Consumer | Schnorr (1 000 nodes) | `bls-min-sig` (258) | `bls-min-pk` (211) | Basis |
 |---|---:|---:|---:|---|
-| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 120 464 | 98 448 | 85 072 | measured (node ELF; the mempool 23 280 B, §6.8) |
+| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 120 488 | 98 464 | 85 088 | measured (node ELF; the mempool 23 280 B, §6.8) |
 | node statics (USB console, executor pools, channels) | 7 872 | 7 872 | 7 872 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation |
-| Core 0 main stack (blockchain task), required | 37 000 | 57 820 | 72 410 | §8, node-ELF peak × 1.25 |
+| Core 0 main stack (blockchain task), required | 37 070 | 57 950 | 72 510 | §8, node-ELF peak × 1.25 |
 | moonblokz-radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | moonblokz-crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **249 304** | **248 108** | **249 322** | |
-| **Margin** (270 336 − total) | **21 032** ✅ | **22 228** ✅ | **21 014** ✅ | |
+| **Total** | **249 398** | **248 254** | **249 438** | |
+| **Margin** (270 336 − total) | **20 938** ✅ | **22 082** ✅ | **20 898** ✅ | |
 
 **Radio figure:** `memory-config-medium` is counted at its source-confirmed ~60 KB (`moonblokz-radio-lib` README + `lib.rs` profile consts); an earlier ~30-40 KB estimate under-counted it and made the BLS default appear feasible.
 
@@ -1034,11 +1053,11 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 000 B | 120 464 B | 140 604 B | 21 032 B ✅ |
-| `bls-min-sig` | 258 | 57 820 B | 98 448 B | 215 436 B | 22 228 B ✅ |
-| `bls-min-pk` | 211 | 72 410 B | 85 072 B | 209 400 B | 21 014 B ✅ |
+| Schnorr (default) | 1 000 | 37 070 B | 120 488 B | 142 532 B | 20 938 B ✅ |
+| `bls-min-sig` | 258 | 57 950 B | 98 464 B | 216 324 B | 22 082 B ✅ |
+| `bls-min-pk` | 211 | 72 510 B | 85 088 B | 211 752 B | 20 898 B ✅ |
 
-The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits are 1 436 / 451 / 524.
+The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits are 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 
 Node flash stays far inside the ~800 KB left for code beside the 600 block slots, so `MAX_BLOCKS = 600` keeps its headroom.
 
@@ -1095,7 +1114,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
 | 18 | ~~Three separate `initialize_*` constructors (genesis / join / restart)~~ **Superseded:** a single in-place constructor `init` for every node + role-specific follow-ups (genesis = `process_genesis`). Distinct precondition contracts remain, now as follow-ups rather than constructors. Join and restart share `initialize_from_storage` (Story 5.10). | — |
 | 19 | ~~Genesis two-block bootstrap split across `initialize_genesis` + next `on_tick`~~ **Superseded:** `process_genesis` builds **both** Block #0 and Block #1 in one call and returns both for radio broadcast; there is no `GenesisChainConfigCreated` tick effect. New reject reason `GenesisRejectReason::StorageNotEmpty` guards re-genesis of a non-empty chain. The return is a plain `Result<GenesisBlocks, GenesisRejectReason>` — a bare `GenesisBlocks { block_zero, block_one }` struct (no `Rejected` variant; refusal is the `Err`) and **no `NextCall`/`now`**: genesis is one-per-chain with no immediately-scheduled follow-up, so it is kept out of the AR4 scheduling-pull contract. | — |
 | 20 | `node_zero_pk` is an `init` parameter on every boot path | Bootstrap of trust: it must come from an out-of-band trusted source (baked into firmware); corrupted storage cannot forge the trust anchor |
-| 21 | Entropy: simple `prng_seed: u64` parameter | The bridge layer is responsible for seed generation; it must be unpredictable (DEC-230; on the RP2040 `RoscRng`, DEC-296); the blockchain simply accepts it |
+| 21 | Entropy: one plain seed parameter, `node_seed: [u8; 32]` since Story 7.5 (was `prng_seed: u64`) | The bridge layer produces the seed, key-derived and fresh per boot (DEC-377; on the RP2040 the key plus `RoscRng`, DEC-296); the blockchain derives a sub-seed per consumer and stores no root (§2.3) |
 | 22 | `ApprovalAccumulator` fixed `MAX_BLOCK_SIZE` buffer (~2 KB), crypto-agnostic — **superseded by DEC-195 / DEC-236** | The DEC-194 weights need the complete signer set, so the accumulator keeps the ranked subgroup and `r_eff` serialized supports and aggregates once at build time (§6.5) |
 | 23 | `SNAKE_CHAIN_LENGTH_MAX` is a capacity, not the window length | `W` must be identical on every node of a chain, so it is chain configuration (FR56); a node cannot resize compile-time arrays from chain content, so the const generic bounds it and acceptance checks `W ≤ SNAKE_CHAIN_LENGTH_MAX` (2026-08-14) |
 | 24 | No `VERIFICATION_HORIZON` const generic | `H` is bounded by the chain-configured `W` (`H ≤ W`; `H < W` since DEC-207), so a build-time `H` could not honour it; the unused generic was removed with Story 5.11 (2026-10-08). Since DEC-160 `H` is itself chain configuration (ID 30) |
