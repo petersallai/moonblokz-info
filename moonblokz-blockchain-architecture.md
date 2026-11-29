@@ -16,16 +16,6 @@ The behavioral requirements (FR1–FR72) remain anchored in [`moonblokz-blockcha
 - Frontmatter from the originating workflow output was stripped during import; the body below is otherwise byte-identical to the source artifact at import time.
 - **2026-10-10 single source:** `_bmad-output/planning-artifacts/architecture.md` is now a symbolic link to this file, so BMAD workflows read and edit it directly and no separate copy is kept. The two copies had drifted in both directions; they were merged by keeping this file's English wording, `MAX_NODES` roster note, mempool `own_node_id`, 72 B `ChainHeadEntry`, RAM budget and decision row 24, and taking from the BMAD copy the Story 5.10 init model (single `init`, `initialize_from_storage(&mut self, now) -> InitOutcome`), `NextCall` without `Immediate`, the `connected`-only `flags` note, and the as-built FR59 restart stack row — each checked against `moonblokz-blockchain/src`.
 
-## Working Artifacts (Iteration History)
-
-The step-by-step iteration HTML outputs are preserved at the repository root and provide the full Mermaid diagrams, bit-level data layout tables, and intermediate reasoning across the architecture work:
-
-- `step5-architecture.html` — crate-split architecture, mempool/vote API, PRNG hierarchy, sequence diagrams (FR14, FR45, FR23, FR43).
-- `step6-architecture.html` — internal module structure (15 + 1 modules), const generic catalog, sized data structure catalog, RAM budget, stack-frame analysis.
-- `step7-architecture.html` — FR1–FR69 coverage matrix, gap analysis, RAM-budget verification, FR62 simulator-compatibility check.
-
-These HTMLs are the iteration history; this `moonblokz-blockchain-architecture.md` is the consolidated normative reference.
-
 ## Related Knowledge-Base Documents
 
 - [`moonblokz-blockchain-prd.md`](./moonblokz-blockchain-prd.md) — authoritative FR1–FR72 functional requirements and NFR1–NFR26 Non-Functional Requirements that this architecture realizes.
@@ -38,7 +28,7 @@ These HTMLs are the iteration history; this `moonblokz-blockchain-architecture.m
 
 ## Architecture Decision Document — `moonblokz-blockchain` and Related Crates
 
-_Workflow: BMAD `bmad-create-architecture`. Steps 1-8 complete (2026-05-19 → 2026-06-17). Step-by-step working artifacts preserved at `step5-architecture.html`, `step6-architecture.html`, `step7-architecture.html`._
+_Workflow: BMAD `bmad-create-architecture`. Steps 1-8 complete (2026-05-19 → 2026-06-17); the step-by-step working artifacts are listed in Appendix A._
 
 ## Workflow Inputs Summary
 
