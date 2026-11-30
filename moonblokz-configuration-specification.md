@@ -245,7 +245,7 @@ Two questions worth asking before allocating at all: does this value have to be 
 
 ### 4.6 The chain-info space
 
-**Ratified by the Project Lead on 2026-08-19; the admission gate refined on 2026-08-31 and replaced on 2026-10-09. Implemented by Story 5.12, which allocates identifier 1 (the registered-node count).**
+**Ratified by the Project Lead on 2026-08-19; the admission gate refined on 2026-08-31 and replaced on 2026-10-09. Implemented by Story 5.12, which allocates identifier 1 (the registered-node count); Story 7.6 allocates identifier 2 (the circulating currency).**
 
 Before this space a parameter computed from other parameters and from the arguments its caller supplied, and from nothing else. The extension gives a program a second, read-only source: quantities **derived from the chain itself** — the node-id watermark, per-node balance, later aggregates such as the average block fill of the active window.
 
@@ -289,8 +289,9 @@ Since Stories 6.0 and 6.3 the shared per-block step keeps a Ready node's project
 | ID | Value | Arity | Source |
 |---:|---|:--:|---|
 | 1 | `registered_node_count` — nodes registered on the active chain; the node-id watermark plus one, since node ids are contiguous | 0 | FR34 node-id watermark |
+| 2 | `circulating_currency` — every balance plus every available UTXO amount inside the active-chain window (an output that left the window without an FR51 carry-forward can no longer be spent and is not counted), served as `min(total, u64::MAX)` of an exact total (DEC-387) | 0 | the Story 7.6 running total |
 
-The circulating currency is the next identifier (2), allocated by Story 7.6: every balance plus every available UTXO amount inside the active-chain window, a `u64` — an output that left the window without an FR51 carry-forward can no longer be spent and is not counted. It is one running total updated by each block's net effect (mint, burn, outputs leaving the window) with the same delta, negated, as its inverse, initialised by one scan of the window; no per-output amount cache is kept (DEC-304).
+Identifier 2 is one running total. Each block's net effect is computed from its bytes: mint, registration burns, carry-forward outputs entering, and the unspent outputs of block `s − W` leaving (DEC-384). The same delta, negated, is its inverse. It is maintained only where the source serves it, in complete projections, and recounted from the window at every Ready entry (DEC-385). No per-output amount cache is kept (DEC-304).
 
 An accessor that reads chain-info is **not** exempt from §4.5 rule 4: the resolution-time guard still bounds the computed value, and that guard is what makes such a program tolerable in the first place — without it a projection at an unexpected magnitude would propagate into consensus unchallenged. Two questions before allocating a chain-info identifier: is it derived from the active chain alone (if not, §7.5 forbids it and §4.4 is where it belongs), and is it already an FR34 projection (if not, rule 3 of this section names the work, which lands in the blockchain module and belongs to the story that needs the value, not to the chain-info space itself).
 
