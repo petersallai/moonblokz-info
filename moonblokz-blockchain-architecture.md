@@ -719,7 +719,10 @@ pub(crate) struct ChainHeadEntry {
 active_chain_head_idx: u32,    // 4 B   index into blocks
 snake_chain_tail_idx:  u32,    // 4 B   index into blocks; NONE_REF = no window (every phase but Ready)
 active_branch_value:   u64,    // 8 B   FR21 value of the active branch over (S_tail, S_head] (Story 6.1 D3)
+circulating_currency:  u128,   // 16 B  every balance + every available UTXO amount in the window (Story 7.6, DEC-384..387)
 ```
+
+`circulating_currency` is the exact running total behind the subgroup seeds and chain-info identifier 2, exposed as `min(total, u64::MAX)` (DEC-387). The per-block step adds one byte-level delta (DEC-384) in complete projections only; every Ready entry recounts it in the active set's window walk (DEC-385); below the live position it is walked down per evaluation (DEC-386).
 
 No completeness horizon is kept: Story 6.14 removed Story 6.3's `complete_from_sequence` (DEC-167), its gate conjunct and the pass's computation of it (−4 B), because a balance entry is a snapshot, so undoing a seed is identity on the values, and the states below it follow backwards from the exact inverses (DEC-211). A chain switch keeps everything else in locals of the walk — the virtual tail its replay advances, the pending advance count and value, the recorded pre-switch value — and releases the tail only at its commit (DEC-168).
 
