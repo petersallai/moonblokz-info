@@ -590,7 +590,7 @@ graph TB
     Queries --> AvailableUtxo
 ```
 
-`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, evidence block), `evidence` (FR27 run rules, evidence Tier 3), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
+`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, evidence Tier 3), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
 
 ### 4.2 Module-by-module summary
 
@@ -751,7 +751,7 @@ pub(crate) struct ApprovalAccumulator {
 // 486 B + 50 × MULTI_SIGNATURE_SIZE, padded to 4 B: 3 688 B Schnorr (measured), ~2 888 B bls-min-sig, ~5 288 B bls-min-pk
 ```
 
-The subgroup is computed once, when the local node's deviation opens the accumulator; a support's rank is a lookup in `members`. Exactly `r_eff` supports are kept, one per rank (the first valid arrival wins), and aggregated once, in rank order, when the evidence block is built: the DEC-194 weights need the complete signer set, and holding the aggregate until emission would be new state. The accumulator is not durable and is cleared at re-entry to Collecting and at FR5 recovery; its discard and release are one lazy predicate (DEC-239).
+The subgroup is computed once, when the local node's deviation opens the accumulator; a support's rank is a lookup in `members`. Exactly `r_eff` supports are kept, one per rank (the first valid arrival wins), and aggregated once, in rank order, when the approval evidence block is built: the DEC-194 weights need the complete signer set, and holding the aggregate until emission would be new state. The accumulator is not durable and is cleared at re-entry to Collecting and at FR5 recovery; its discard and release are one lazy predicate (DEC-239).
 
 The builder reads the creator order and votes at `p − 1` and the late values at the branch tip through one scoped in-place rewind of the live `VoteEngine` (DEC-238): a RAM pre-check that every block involved is held, `undo_block` down to `p − 1`, the read, the forward step to the tip (re-apply, or in the DEC-200 sibling case apply the proposer's own branch and undo it again), and a guaranteed restore; a failed restore re-enters Collecting (DEC-205). It uses one block read buffer per step and no engine copy, and is reused by 6.7 and 8.5. The builder reaches it from `on_tick`, never from `receive_block`; the validator (Story 6.7) also reaches it from Tier 3 under `receive_block`, for a direct extension, a stored child or a switch walk. As built (Story 6.6, DEC-243), the intake hook and the predicate are live; the open seam, the builder and the FR29 step have no production caller until Epic 8.
 
@@ -859,7 +859,7 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 
 **Per BLS variant:** this column is `bls-min-sig` (96 B keys) at 1 000 nodes; `bls-min-pk` keys are 48 B. Measured in Story 6.17 (footprint probe): the blockchain's static RAM, its `VoteEngine` included, is about 54 800 B plus 50 / 114 / 66 B per node (Schnorr / `bls-min-sig` / `bls-min-pk`); Story 6.6's accumulator raises the fixed part to about 58 500 / 57 800 / 60 000 B. No BLS variant fits 264 KB at 1 000 nodes; the RP2040 profiles are in §12.2 (DEC-254).
 
-**Note:** the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the evidence block is built (DEC-236), so it scales with `MULTI_SIGNATURE_SIZE` on every scheme; the earlier crypto-agnostic `MAX_BLOCK_SIZE` buffer model is superseded.
+**Note:** the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the approval evidence block is built (DEC-236), so it scales with `MULTI_SIGNATURE_SIZE` on every scheme; the earlier crypto-agnostic `MAX_BLOCK_SIZE` buffer model is superseded.
 
 ### 7.3 264 KB SRAM full allocation
 
@@ -1048,7 +1048,7 @@ When a deployment selects the BLS crypto backend, the default const-generic valu
 | `MAX_AGGREGATED_SIGNATURES` | 50 → 30 | In ApprovalAccumulator (DEC-236), 20 × (`MULTI_SIGNATURE_SIZE` + 1 B rank) + 40 × 4 B members: **Schnorr −1.5 KB**, `bls-min-sig` −1.1 KB, `bls-min-pk` −2.1 KB | Per ADR-015, must verify subgroup robustness. Such a build refuses every chain that leaves `required_support` at its default 40 (DEC-173); a chain it joins must declare 30 or less. |
 | `MEMPOOL_COMPACT_BYTES` | 20160 → 12000 | −8 KB | Smaller mempool capacity; more frequent replenishment. |
 
-**Note:** `MAX_AGGREGATED_SIGNATURES` tuning saves in proportion to `MULTI_SIGNATURE_SIZE` (64 / 48 / 96 B), because the accumulator keeps every held support's serialized signature until the evidence block is built (DEC-236).
+**Note:** `MAX_AGGREGATED_SIGNATURES` tuning saves in proportion to `MULTI_SIGNATURE_SIZE` (64 / 48 / 96 B), because the accumulator keeps every held support's serialized signature until the approval evidence block is built (DEC-236).
 
 ### 12.2 RP2040 profiles per scheme
 

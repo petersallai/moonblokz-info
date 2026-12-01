@@ -302,7 +302,7 @@ Only the registration price is configurable (`registration_price`, ID 24). Regis
 
 Approval depends on a predetermined number of support messages or majority conditions. These thresholds must be explicit rather than hidden inside ad hoc logic.
 
-Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), chain-config validation must reject `required_support` values that exceed the active crypto backend's `MAX_AGGREGATED_SIGNATURES`, because only the actually signing supporters enter the evidence block. The effective threshold is `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` and the subgroup size `m = min(2·r_eff − 1, |A'|)` (ADR-015, DEC-172); `m` carries no direct crypto cap of its own.
+Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), chain-config validation must reject `required_support` values that exceed the active crypto backend's `MAX_AGGREGATED_SIGNATURES`, because only the actually signing supporters enter the approval evidence block. The effective threshold is `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` and the subgroup size `m = min(2·r_eff − 1, |A'|)` (ADR-015, DEC-172); `m` carries no direct crypto cap of its own.
 
 ### Anti-capture parameter
 
@@ -356,7 +356,7 @@ Resolved by the radio message model ([`moonblokz-radio-algorythm.md`](./moonblok
 
 ### 2. Multi-signature or evidence efficiency
 
-Partly resolved. Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), `MAX_AGGREGATED_SIGNATURES = 50` is the backend constant (`moonblokz-crypto`, every backend), and the chain-config `required_support` is refused at acceptance above it ([Configuration Module Specification](./moonblokz-configuration-specification.md) §6 check 3). Per [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5, the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the evidence block is built, so it scales with `MULTI_SIGNATURE_SIZE` on every scheme (DEC-236), while the evidence block's aggregate is constant-size on BLS. What remains open is whether future crypto backends introduce new aggregation primitives that change this tradeoff.
+Partly resolved. Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), `MAX_AGGREGATED_SIGNATURES = 50` is the backend constant (`moonblokz-crypto`, every backend), and the chain-config `required_support` is refused at acceptance above it ([Configuration Module Specification](./moonblokz-configuration-specification.md) §6 check 3). Per [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5, the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the approval evidence block is built, so it scales with `MULTI_SIGNATURE_SIZE` on every scheme (DEC-236), while the approval evidence block's aggregate is constant-size on BLS. What remains open is whether future crypto backends introduce new aggregation primitives that change this tradeoff.
 
 ### 3. Random subgroup selection
 
@@ -398,7 +398,7 @@ The target environment is constrained. Replay logic should avoid unbounded scans
 
 ### Expect complex approval interactions
 
-Because essential replay blocks can be inserted before evidence blocks while the same proposer-controlled deviation-bearing branch remains in progress, approval workflows should be designed as state machines rather than linear happy-path flows. Those inserted replay blocks do not by themselves start a fresh approval cycle for the already-pending deviation; once the required support package is complete, the proposer can emit the evidence block immediately.
+Because essential replay blocks can be inserted before approval evidence blocks while the same proposer-controlled deviation-bearing branch remains in progress, approval workflows should be designed as state machines rather than linear happy-path flows. Those inserted replay blocks do not by themselves start a fresh approval cycle for the already-pending deviation; once the required support package is complete, the proposer can emit the approval evidence block immediately.
 
 ### Plan for observability
 

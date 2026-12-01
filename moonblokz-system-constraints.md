@@ -87,11 +87,11 @@ Every wire layout follows these sizes (DEC-251; built in Story 6.17); the derive
 Global, all families:
 - `MAX_AGGREGATED_SIGNATURES = 50` (count cap).
 - Practical supporter capacity of an approval evidence block (DEC-195 / DEC-241 / DEC-242: a `⌈m/8⌉ B` signer bitmap, no per-signer id) in a 2 016 B block: with Schnorr the aggregate grows by 32 B per signer, so the fixed part is 1 339 B at `required_support = 40` (69 late entries fit) and 1 662 B at 50 (29 fit), and about 57 signers would fit with no late entry; with BLS the aggregate is constant (50 / 98 B), and the `m u8` field bounds the subgroup instead (`m = 2r − 1 ≤ 255`, so `r ≤ 128`). The global cap of 50 is just below the Schnorr ceiling; a BLS-centered deployment could carry more if the cap were raised. Chain acceptance guarantees that the fixed part fits (configuration §6 check 20, DEC-257).
-- An evidence block always fits its run: every block at `s ≡ H − 1 (mod H)` must be clean (no UTXO output, no registration; [BC-FR48](./moonblokz-blockchain-prd.md), DEC-265), which costs about 2 % of block positions at the defaults (`W = 500`, `H = 50`) and keeps a proposer's replays within `H` positions of its deviation, so the evidence lands by `p + H` ([BC-FR27](./moonblokz-blockchain-prd.md), DEC-258).
+- An approval evidence block always fits its run: every block at `s ≡ H − 1 (mod H)` must be clean (no UTXO output, no registration; [BC-FR48](./moonblokz-blockchain-prd.md), DEC-265), which costs about 2 % of block positions at the defaults (`W = 500`, `H = 50`) and keeps a proposer's replays within `H` positions of its deviation, so the evidence lands by `p + H` ([BC-FR27](./moonblokz-blockchain-prd.md), DEC-258).
 
 `MAX_AGGREGATED_SIGNATURES` is also the per-build bound `required_support` is checked against at chain acceptance: the parameter is literal-only and refused above it, never clamped — the chain-declared ceiling `max_aggregated_signatures` was retired on 2026-10-12 (DEC-075). See [Configuration Module Specification](./moonblokz-configuration-specification.md) §6 for why a per-build bound must be literal-only.
 
-Cross-check: the `ApprovalAccumulator` keeps the ranked subgroup and every held support's serialized multi-signature with its rank until the evidence block is built, because the DEC-194 weights need the complete signer set: ~3 686 B with Schnorr, ~2 886 / 5 286 B with `bls-min-sig` / `bls-min-pk` (DEC-236); see [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5.
+Cross-check: the `ApprovalAccumulator` keeps the ranked subgroup and every held support's serialized multi-signature with its rank until the approval evidence block is built, because the DEC-194 weights need the complete signer set: ~3 686 B with Schnorr, ~2 886 / 5 286 B with `bls-min-sig` / `bls-min-pk` (DEC-236); see [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5.
 
 ### 2.1 Measured crypto timings (RP2040) and what they cost
 
@@ -103,13 +103,13 @@ A node relays a block or support message only after accepting it, so each relay 
 |---|---:|---|
 | Full transaction block (18 transfers + block signature) | about 4.0 s | median propagation about 45 s |
 | Low-traffic block (3 transfers + block signature) | about 0.84 s | median propagation about 36 s |
-| Approval evidence block, `r = 40` | about 13.5 s | median propagation about 1.2 min |
+| Approval approval evidence block, `r = 40` | about 13.5 s | median propagation about 1.2 min |
 | Support message | 0.21 s | the proposer needs 40 (about 8.4 s); a node that relays all 79 spends about 17 s |
 | One approval round, `r = 40` | — | about 2.5–3.5 min from a node's receipt of the deviation to its receipt of the evidence (about 4–5.5 min at the 90th percentile, scaled as before): block to the subgroup 0.6–0.75 min, 40 supports to the proposer about 0.7–1.4 min, evidence about 1.2 min. The radio, not verification, now dominates. DEC-203's 15-minute later grace step was set on the earlier 9–11-minute figure; whether to shorten it is open (O-040) |
-| FR3 pass over `W + H = 550` blocks | about 8 min (low traffic) to 36 min (full blocks) | plus about 14 s per evidence block |
+| FR3 pass over `W + H = 550` blocks | about 8 min (low traffic) to 36 min (full blocks) | plus about 14 s per approval evidence block |
 | Chain switch over `H = 50` full blocks | about 3.3 min | replay only |
 
-An incoming evidence block's aggregate is verified inline, once per evidence block per node, after the cheap checks, and blocks the call: about 13.3 s with Schnorr, 51.6 s with `bls-min-sig` and 42.6 s with `bls-min-pk` at 40 signers (DEC-263). The "signatures accepted" mark keeps a chain-switch restore or a later walk from repeating it, or any transaction signature (DEC-259); a junk aggregate behind correct cheap fields still costs each judging node one verification (AR-026). Its frame makes the FR3 pass the `bls-min-sig` stack peak, so that Core 1 is 57 KiB (§3.3).
+An incoming approval evidence block's aggregate is verified inline, once per approval evidence block per node, after the cheap checks, and blocks the call: about 13.3 s with Schnorr, 51.6 s with `bls-min-sig` and 42.6 s with `bls-min-pk` at 40 signers (DEC-263). The "signatures accepted" mark keeps a chain-switch restore or a later walk from repeating it, or any transaction signature (DEC-259); a junk aggregate behind correct cheap fields still costs each judging node one verification (AR-026). Its frame makes the FR3 pass the `bls-min-sig` stack peak, so that Core 1 is 57 KiB (§3.3).
 
 At about 4 s per full block, a node verifies about 15 full blocks per minute (about 270 transfers per minute, before support traffic), so the radio's airtime limits (§5), not verification, are expected to bind first. Under BLS on the RP2040 a full block takes about 3–4.5 minutes to verify (13 transfers at 12.7 s under `bls-min-pk`, 22 at 11.7 s under `bls-min-sig`), which is a BLS-profile limit (Story 6.17).
 
@@ -126,7 +126,7 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 | `NodeInfo` (SoA) | ~44 KB | ~108 KB | ~60 KB | `MAX_NODES` × (`PUBLIC_KEY_SIZE` + 8 + 4) |
 | `BlockTable` | 31.2 KB | 31.2 KB | 31.2 KB | `MAX_BLOCKS` × 52 B: the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
 | `ChainHeadsTable` | 2.88 KB | 2.88 KB | 2.88 KB | `MAX_BRANCH_COUNT` × 72 B (architecture §7.1; was listed here as 32 B) |
-| `ApprovalAccumulator` | ~3.7 KB | ~2.9 KB | ~5.3 KB | the ranked subgroup and every held support's serialized multi-signature until the evidence block is built (DEC-236) |
+| `ApprovalAccumulator` | ~3.7 KB | ~2.9 KB | ~5.3 KB | the ranked subgroup and every held support's serialized multi-signature until the approval evidence block is built (DEC-236) |
 | Active-set counter, circulating currency, requester LRU, non-conflict ring, support-relay FIFO | ~4.2 KB | ~4.2 KB | ~4.2 KB | DEC-185 / DEC-213 (`MAX_NODES` × 2 B + 4 B tail creator), no exclusion markers (the late-node hold is in `VoteEngine`, DEC-338; FR72 needs none, DEC-279, DEC-280), DEC-192 / DEC-387 (`u128`, 16 B), DEC-189 (~384 B, sized by 10.4), DEC-198 / DEC-219 (16 × 13 B + 4 B support floor), DEC-199 / DEC-231 (128 × 12 B + 1 B cursor) |
 | `EmitScratch` + scheduler + lifecycle + PRNG | ~2.1 KB | ~2.1 KB | ~2.1 KB | `MAX_BLOCK_SIZE` buffer + small fields |
 | **`moonblokz-blockchain` subtotal** | **~87 KB** | **~150 KB** | **~105 KB** | matches architecture §7.1 / §7.2 (refreshed 2026-11-26: Story 7.1's 4-byte bitfield, −16.8 KB); min-pk derived from the rows (estimate) |
