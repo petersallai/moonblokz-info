@@ -159,7 +159,7 @@ A side holding less than about 40% of `A` halts until the partition heals. This 
 
 ### AR-009 — `chain_heads` eviction
 
-Outside a ready direct head extension, a block is stored before its signature or state is checked (§5, §16.12). The `chain_heads` table holds `MAX_BRANCH_COUNT = 40` heads, and overflow evicts the non-active head with the lowest `head_sequence` (§11). About 40 forged blocks therefore displace every legitimate side branch:
+Outside a Ready-phase direct extension, a block is stored before its signature or state is checked (§5, §16.12). The `chain_heads` table holds `MAX_BRANCH_COUNT = 40` heads, and overflow evicts the non-active head with the lowest `head_sequence` (§11). About 40 forged blocks therefore displace every legitimate side branch:
 
 - **Ready:** sequences just below `S_head + W`.
 - **Collecting:** any sequence (§5).
