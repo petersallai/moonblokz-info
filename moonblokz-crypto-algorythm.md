@@ -28,7 +28,7 @@ This file is the **primary knowledge-base document for the formal crypto model**
 This document is based on:
 
 - `moonblokz-crypto-lib/Cargo.toml`, `src/lib.rs` and `README.md` (the trait model, constants and guards, which the target keeps except where stated);
-- the ratified Story 6.16 decisions (`_bmad-output/implementation-artifacts/6-16-*.md`, D1–D8; DEC-235, DEC-244..250), which define the target modules `src/schnorr_k256_signer.rs` and `src/bls_zkcrypto_signer.rs`;
+- the ratified Story 6.16 decisions (`_bmad-output/implementation-artifacts/6-16-*.md`; DEC-235, DEC-244..250), which define the target modules `src/schnorr_k256_signer.rs` and `src/bls_zkcrypto_signer.rs`;
 - BIP-340, RFC 9380 and the IETF BLS signature draft (ciphersuites, KeyValidate, FastAggregateVerify, proof of possession).
 
 Where earlier article-era summaries and the codebase diverge, this file treats the code as authoritative; where a section is marked as ratified, the code is being brought to it.

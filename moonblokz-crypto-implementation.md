@@ -23,7 +23,7 @@ It complements the conceptual and algorithm documents by identifying:
 This document is based on:
 
 - `moonblokz-crypto-lib/Cargo.toml`, `src/lib.rs`, `README.md` and `run_tests.sh`
-- the ratified Story 6.16 decisions (`_bmad-output/implementation-artifacts/6-16-*.md`, D1–D8) and their evaluation measurements (QEMU `mps2-an385 -icount`, thumbv6m firmware linked without an allocator, `6-16-crypto-eval/`)
+- the ratified Story 6.16 decisions (`_bmad-output/implementation-artifacts/6-16-*.md`; DEC-235, DEC-244..250) and their evaluation measurements (QEMU `mps2-an385 -icount`, thumbv6m firmware linked without an allocator, `6-16-crypto-eval/`)
 - the Project Lead's reference-hardware measurements in the series article *MoonBlokz series part VI — Crypto Algorithms* (2025-05-26), named the reference on 2026-10-28 (DEC-180), superseded on 2026-11-17 by the measured built backends (DEC-249)
 
 ## Scope and Intent
