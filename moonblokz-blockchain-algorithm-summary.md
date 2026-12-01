@@ -62,7 +62,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
 
 ## 4. Lifecycle
 
-`collecting → processing pass → ready`; a failed pass returns to Collecting; a restart always re-enters Collecting, and so does a chain switch whose restore fails [FR1–FR5, FR59, DEC-205].
+`Collecting → Processing (the FR3 pass) → Ready`; a failed pass returns to Collecting; a restart always re-enters Collecting, and so does a chain switch whose restore fails [FR1–FR5, FR59, DEC-205].
 
 - **Collecting**: store every parseable block passing Tier 1; recover missing parents (≤ 1 request per tick, to the most-overdue Stored head, under per-head retry and global minimum-emit throttles) [FR19, FR46]. Stop when a continuous segment is (genesis-anchored ∨ length ≥ `W + H`) ∧ contains a chain-config block (DEC-177); choose `argmax tip.sequence`, tie `argmin tip.hash` — not branch value [FR2].
 - **Config commitment**: the first chain-config block whose `content_sig` verifies against `pk0` and which the configuration module accepts is loaded tentatively; before ready the candidate's configuration must byte-match it, then it is durably locked (set-once). Chain-config-derived failures invalidate blocks only after the lock, except the UTXO-reference `W` bound and the per-block UTXO-output cap [FR8, FR9, DEC-129, DEC-133].
