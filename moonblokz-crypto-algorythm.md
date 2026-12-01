@@ -18,7 +18,7 @@ Its purpose is to capture:
 
 This file is the **primary knowledge-base document for the formal crypto model**.
 
-**Status (2026-11-17): built in Stories 6.16 and 6.17.** The backends, features, encodings and proof-of-possession methods below are built (DEC-235, DEC-244..248); the four earlier backends (`schnorr-malachite`, `schnorr-num-bigint-dig`, `schnorr-crypto-bigint`, `bls-bls12_381-bls`) are removed. BLS on the chain, `SIGNATURE_SCHEME` (DEC-252) and BLS aggregation without the repeated subgroup check (AC0) are built in Story 6.17.
+**Status (2026-11-17): built in Stories 6.16 and 6.17.** The backends, features, encodings and proof-of-possession methods below are built (DEC-235, DEC-244..248); the four earlier backends (`schnorr-malachite`, `schnorr-num-bigint-dig`, `schnorr-crypto-bigint`, `bls-bls12_381-bls`) are removed. BLS on the chain, `SIGNATURE_SCHEME` (DEC-252) and BLS aggregation without the repeated subgroup check are built in Story 6.17.
 
 - Use [moonblokz-crypto-concept.md](./moonblokz-crypto-concept.md) for the higher-level explanation of design goals and trade-offs.
 - Use [moonblokz-crypto-implementation.md](./moonblokz-crypto-implementation.md) for engineering implications, compatibility cautions, and maintenance guidance.
@@ -349,7 +349,7 @@ Min-sig keeps wire artifacts small; min-pk halves the `MAX_NODES` key array, but
 
 ### BLS aggregate creation
 
-Same message for every signer: `σ = Σ σᵢ`, with no per-signer coefficients. The input checks are the trait's (empty input, more than `MAX_AGGREGATED_SIGNATURES`, length mismatch); the key bytes are taken and ignored. Since Story 6.17 (AC0, O-040) the contributions are decompressed without the subgroup check (`from_compressed_unchecked`), relying on the type invariant that a `MultiSignature` is a validated point (every constructor validates; the field is private); a sum that is the identity is still refused.
+Same message for every signer: `σ = Σ σᵢ`, with no per-signer coefficients. The input checks are the trait's (empty input, more than `MAX_AGGREGATED_SIGNATURES`, length mismatch); the key bytes are taken and ignored. Since Story 6.17 (O-040) the contributions are decompressed without the subgroup check (`from_compressed_unchecked`), relying on the type invariant that a `MultiSignature` is a validated point (every constructor validates; the field is private); a sum that is the identity is still refused.
 
 ### BLS aggregate verification
 

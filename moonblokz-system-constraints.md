@@ -162,7 +162,7 @@ The radio figure is the **source-confirmed** `memory-config-medium = ~60 KB` (ra
 
 ### 3.4 Deployment tuning (BLS profiles)
 
-Per-lever savings: [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §12.1. Each BLS variant's RP2040 profile (Story 6.17, D12, DEC-254; re-fitted after Story 6.6's accumulator, and `bls-min-sig` again after Story 6.7's approval evidence check) fixes `MAX_NODES` at the largest count whose static RAM, its blockchain stack (its own Core 1 until Story 12.1, Core 0's main stack since) and the rest of §3.2 fit 264 KB; `SNAKE_CHAIN_LENGTH_MAX` 500 and `MAX_BLOCKS` 600 stay. Measured with the footprint probe (`footprint.py --scheme S`); architecture §12.2 carries the same figures.
+Per-lever savings: [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §12.1. Each BLS variant's RP2040 profile (DEC-254; re-fitted after Story 6.6's accumulator, and `bls-min-sig` again after Story 6.7's approval evidence check) fixes `MAX_NODES` at the largest count whose static RAM, its blockchain stack (its own Core 1 until Story 12.1, Core 0's main stack since) and the rest of §3.2 fit 264 KB; `SNAKE_CHAIN_LENGTH_MAX` 500 and `MAX_BLOCKS` 600 stay. Measured with the footprint probe (`footprint.py --scheme S`); architecture §12.2 carries the same figures.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin |
 |---|---:|---:|---:|---:|---:|
