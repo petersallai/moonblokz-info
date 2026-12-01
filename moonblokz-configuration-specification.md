@@ -761,7 +761,7 @@ At startup the blockchain reads the control plane and, if a durable chain-config
 
 Three failure paths need defined behaviour. The common principle across all three: **the module never destroys a durable configuration, and never enters an apparently working state on an incomplete or unverified one.**
 
-**Durable commit returns a storage error.** The ready transition does not complete; the configuration stays tentative and the next processing pass retries. A partially completed commit is worse than a delayed ready state. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
+**Durable commit returns a storage error.** The ready transition does not complete; the configuration stays tentative and the next FR3 pass retries. A partially completed commit is worse than a delayed ready state. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
 
 Within this branch, an `AlreadySet` result is distinguished: storage reports a configuration while local state does not. If the stored content is **byte-identical** to ours, this is an idempotent success — a previous commit landed and the process was interrupted before the local lock was recorded. If it **differs**, it is a hard inconsistency and is handled like the third branch below.
 

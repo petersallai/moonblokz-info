@@ -56,7 +56,7 @@ This document explains:
 - the block status machine: Stored / Connected / Active, the Tier 1–3 check sets, and every transition including deletion and eviction,
 - a catalog of the 41 chain invariants with where each is checked,
 - the derived projections, how each is updated and reverted on a chain switch, and where it lives,
-- the main flows step by step: processing pass, forward extension, chain switch, tail advance and replay, block creation, deviation and approval, transaction lifecycle, restart,
+- the main flows step by step: FR3 pass, forward extension, chain switch, tail advance and replay, block creation, deviation and approval, transaction lifecycle, restart,
 - and, per row, whether it is built yet and which story owns it.
 
 It is explicitly **not authoritative**: the [Blockchain PRD](./moonblokz-blockchain-prd.md) wins on any divergence. Use it as the first stop for any blockchain-logic question, then read the cited FRs.

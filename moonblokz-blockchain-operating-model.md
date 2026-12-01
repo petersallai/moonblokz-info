@@ -91,7 +91,7 @@ Durable storage keeps only the node id, the private key, the chain-config block 
 
 ## 5. Invariant Catalog
 
-What a valid chain must satisfy, grouped by scope. **Checked** names where the rule is enforced: T1 / T2 / T3 are the §4.2 tiers, *pass* is the FR3 processing pass (FR6 re-execution), *accept* is configuration-module acceptance. Rules decidable from a block's own bytes are Tier 1 only; the pass does not re-check them (FR6). The cited FRs hold the full rule.
+What a valid chain must satisfy, grouped by scope. **Checked** names where the rule is enforced: T1 / T2 / T3 are the §4.2 tiers, *pass* is the FR3 pass (FR6 re-execution), *accept* is configuration-module acceptance. Rules decidable from a block's own bytes are Tier 1 only; the pass does not re-check them (FR6). The cited FRs hold the full rule.
 
 ### 5.1 Block Structure
 
