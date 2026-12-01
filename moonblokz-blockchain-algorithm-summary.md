@@ -6,7 +6,7 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 
 - Nodes: constrained devices on lossy, low-bandwidth broadcast radio (LoRa-class); partial, delayed, conflicting knowledge; no global clock — each node has only a local monotonic clock.
 - Identity by sponsorship: a node exists only after an existing node registers its key and pays `registration_price`. Node ids are contiguous, stride-1, never reused.
-- Consensus class: leader-based, vote-weighted, best-effort / eventually consistent; branch selection choice is a heaviest-branch rule over vote-derived block values. No PoW/PoS, no BFT finality.
+- Consensus class: leader-based, vote-weighted, best-effort / eventually consistent; branch selection is a heaviest-branch rule over vote-derived block values. No PoW/PoS, no BFT finality.
 - Bounded history: each node retains a sliding window of `W` active-chain blocks plus a verification horizon of `H` blocks below it; essential state is re-emitted at the head before it drops (`snake_chain`).
 - Explicit non-goals: radio flooding/jamming by a stronger adversary; physical isolation with controlled misinformation ([Concept](./moonblokz-blockchain-concept.md) §Security Framing); chain-internal recovery from long disconnection [FR60, OG-006].
 
@@ -72,7 +72,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
   - Window-anchored candidate with earliest block `a`: a node's `av` is seeded only from its first seed source at or after `a + H`, and checks that depend on its `av` are auto-accepted before it; the `W + H` length gives every node such a seed [FR3, DEC-177]. The pass evaluates the FR48 binding wherever the dropped block lies in the segment (window-anchored: from `a + W`), and a skipped replay is exact evidence of invalidity [FR3, DEC-204].
   - `max_known_node_id` starts from the earliest balance block's `max_node_id` (0 at genesis).
   - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (if unidentifiable: the candidate head only); return to Collecting [FR5].
-- **Ready**: intake, extension, branch selection choice, block production, approval.
+- **Ready**: intake, extension, branch selection, block production, approval.
 
 ## 5. Block intake and validity
 
@@ -165,7 +165,7 @@ Invariant: every registered node has a seed source (balance entry or registratio
 
 For a dropping transaction block `t` with unspent set `O = {o : U_t[o] = 1}`: one zero-input transaction at the head (1:1 with `t`, no coalescing) with outputs `{(addr_o, a_o − c) : o ∈ O, a_o > c}`, where `c = custodian_fee`; outputs with `a_o ≤ c` are discarded [DEC-196]. Acceptance requires (i) the tail advances by exactly one; (ii) `t` is a transaction block with UTXO outputs; (iii) the `(address, amount)` multiset equals `O` after the fee; (iv) below-fee outputs are omitted; (v) no extra outputs. Carry-forward is vote-neutral and fee-free; carried outputs get new references `(head_seq, i′)` and old references stop resolving.
 
-## 11. Branch selection choice
+## 11. Branch selection
 
 - Per-block value: `v(b) = consumed_votes(b)` for a normal block; `v(e) = min(supporter_vote_sum, VALUE_CAP)` for approval evidence, the claim counting before Tier 3 [DEC-259, DEC-264]; `0` for replay blocks between `d` and `e` [FR21].
 - For a head `t`, `BV(t) = Σ_{b ∈ (S_tail, t]} v(b)`, relative to the shared `S_tail` and maintained incrementally (a tail slide subtracts `v(tail)` from every head).
