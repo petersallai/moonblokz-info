@@ -745,10 +745,12 @@ Allow the network to recover when the selected creator does not produce a block.
 
 ### Grace-period expansion
 
-1. During the first grace period, only the highest-voted node’s block is accepted.
-2. If that period expires without a block, permit the first-ranked and second-ranked nodes.
-3. After a further grace step (`grace_period_step_ms`, 15 minutes by default — about the time an approval takes to reach most nodes; DEC-203), permit the top three.
-4. Continue widening the acceptable creator set by one rank per grace step as waiting continues. An expiry that admits a rank re-evaluates support for the held deviation blocks of that rank.
+The expansion is local admission: it decides when the local node may create a block and when it may support a deviation, never which received block is valid. Validity stays "the FR38 top, or any node for a deviation block" (I-10; DEC-183, DEC-404). Ranks count from 0, the top being rank 0 (DEC-408).
+
+1. Each node takes its own expected creation time for position `p`, `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, from when it accepted block `p − 1` and when its own mempool first held an includable transaction and enough to reach the fill threshold (DEC-186). While its mempool holds nothing includable, no expiry is scheduled: a creator with nothing to include is not late.
+2. Until the first expiry, `grace_period_window_ms` after `t_exp` (4 minutes by default), only the top (rank 0) may create.
+3. The first expiry admits rank 1; each further expiry, one grace step (`grace_period_step_ms`, 15 minutes by default — about the time an approval takes to reach most nodes; DEC-203) after the previous, admits the next rank, so the `k`-th expiry admits rank `k`.
+4. The expansion has no upper bound and continues while deviations at `p` await approval. An expiry that admits a rank re-evaluates support for the held deviation blocks of that rank. Because the times are local, nodes admit a rank at different moments; branch value (FR21) decides between the approved branches that result.
 
 ### Accumulated-vote reset is applied only to the first node
 
