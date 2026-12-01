@@ -264,7 +264,7 @@ This document explains:
 - how bounded storage changes blockchain engineering responsibilities,
 - how restart, persistence, and reconciliation should be anchored in a compact authoritative base,
 - how canonical binary representation, serialization, and radio packetization affect design,
-- how processing-state restart policy, pruning cost, mempool behavior, and branch-switch recomputation affect engineering design,
+- how Processing-phase restart policy, pruning cost, mempool behavior, and branch-switch recomputation affect engineering design,
 - which values should remain configurable,
 - and which article-era gaps are now settled, with pointers to the requirement, architecture, or configuration source that settles each.
 

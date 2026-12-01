@@ -13,7 +13,7 @@ This register currently consolidates gaps already documented in:
 - [`moonblokz-system-constraints.md`](./moonblokz-system-constraints.md) — numeric, capacity, airtime, flash, and storage-geometry gaps.
 - [`moonblokz-telemetry-implementation.md`](./moonblokz-telemetry-implementation.md) — telemetry deployment-model drift, docs-vs-code drift, and implementation sharp edges.
 - [`blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md`](./blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md) — accepted bounded-UTXO preservation strategy and explicit no-saturation-handling stance.
-- [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — post-MVP dynamic custodian-fee, long-disconnect recovery, and concurrent-ingestion processing-state concepts.
+- [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — post-MVP dynamic custodian-fee, long-disconnect recovery, and concurrent-ingestion Processing-phase concepts.
 - [`moonblokz-blockchain-prd.md`](./moonblokz-blockchain-prd.md), [`moonblokz-blockchain-operating-model.md`](./moonblokz-blockchain-operating-model.md), and [`moonblokz-blockchain-algorythm.md`](./moonblokz-blockchain-algorythm.md) — blockchain specification gaps and wording drift (none open since DEC-196).
 
 ## Register
@@ -107,5 +107,5 @@ The concept does not change MVP requirements and does not commit to a concurrenc
 - [`moonblokz-system-constraints.md`](./moonblokz-system-constraints.md) — first stop for numeric constraints, capacity caps, memory budgets, flash geometry, and airtime-related gaps.
 - [`moonblokz-telemetry-implementation.md`](./moonblokz-telemetry-implementation.md) — detailed source for telemetry drift, repository assumptions, and implementation sharp edges.
 - [`blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md`](./blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md) — accepted bounded-UTXO preservation strategy and no-saturation-handling stance.
-- [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — source for post-MVP dynamic custodian-fee, long-disconnect recovery, and concurrent-ingestion processing-state concepts.
+- [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — source for post-MVP dynamic custodian-fee, long-disconnect recovery, and concurrent-ingestion Processing-phase concepts.
 - [`moonblokz-storage-algorythm.md`](./moonblokz-storage-algorythm.md) — formal storage behavior that underlies flash and slot-geometry questions.
