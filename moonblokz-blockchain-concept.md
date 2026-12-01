@@ -451,7 +451,7 @@ The proposed mechanism works, at a conceptual level only, as follows:
 
 The concept aligns with several decisions that are already part of the MVP model:
 
-- The `ready → collecting → processing → ready` re-entry path uses the lifecycle already specified by the chain lifecycle and recovery requirements; no new lifecycle state is introduced.
+- The `Ready → Collecting → Processing → Ready` re-entry path uses the lifecycle already specified by the chain lifecycle and recovery requirements; no new lifecycle phase is introduced.
 - The subgroup-based authentication pattern reuses the conceptual approach of the approval-subgroup mechanism (ADR-015).
 - The trust-from-known-participants idea is consistent with how accumulated-vote-based creator selection and approval evidence already work.
 - “The recovered chain must still be the same chain” follows naturally from the set-once chain-configuration lock: a recovery anchor whose chain belongs to a different chain-config will fail the durable-lock match check during the subsequent Processing → Ready transition, which is the correct behavior under the existing “no cross-chain merging” boundary.
