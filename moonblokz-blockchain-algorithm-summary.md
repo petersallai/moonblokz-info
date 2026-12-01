@@ -12,14 +12,15 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 
 ## 1. Notation and primitives
 
-- `H` = SHA-256. Hash order in tie-breaks: digest as big-endian unsigned integer.
-- `Sig` = one build-time backend (built in Story 6.16): Schnorr = BIP-340 over secp256k1 (pk = 32 B x-only, even-y; sig = `r ‖ s`, 64 B, big-endian) or BLS12-381 in the IETF proof-of-possession suite, `bls-min-sig` (pk 96 B, sig 48 B) or `bls-min-pk` (pk 48 B, sig 96 B); BLS on the chain is built in Story 6.17 (every wire layout derived from these sizes, DEC-251; the chain names its scheme, ID 33, DEC-252). `MAX_AGG = 50` aggregated signatures [crypto, DEC-235, DEC-247].
+- Symbols follow the [PRD Notation section](./moonblokz-blockchain-prd.md#notation): the fixed `W`, `H`, `S_head`, `S_tail`, `D`, `a` and the mechanism legend; other letters are bound where they appear.
+- Hash: SHA-256, written `SHA-256(…)`; `hash(b)` is a block's hash. Hash order in tie-breaks: digest as big-endian unsigned integer.
+- `Sig` = one build-time backend (crypto notation of the [Crypto Algorithm Model](./moonblokz-crypto-algorythm.md) in the sub-bullets: `e`, `k`, `q`, `r`, `s`, `m`, `P`, `R`, `G` are BIP-340 / BLS letters there, not the legend's) (built in Story 6.16): Schnorr = BIP-340 over secp256k1 (pk = 32 B x-only, even-y; sig = `r ‖ s`, 64 B, big-endian) or BLS12-381 in the IETF proof-of-possession suite, `bls-min-sig` (pk 96 B, sig 48 B) or `bls-min-pk` (pk 48 B, sig 96 B); BLS on the chain is built in Story 6.17 (every wire layout derived from these sizes, DEC-251; the chain names its scheme, ID 33, DEC-252). `MAX_AGG = 50` aggregated signatures [crypto, DEC-235, DEC-247].
   - Schnorr sign: BIP-340 with `aux_rand = 0` (deterministic), `e = H_tag("BIP0340/challenge", r ‖ pk ‖ m) mod q`, `s = k + e·sk mod q`. Verify: BIP-340 (`R = sG − eP` not the identity, even y, `x(R) = r`).
   - Schnorr aggregate (one message `m` for all signers): `seed = H_tag("MoonBlokz/aggregate", r_1 ‖ … ‖ r_k ‖ P_1 ‖ … ‖ P_k ‖ m)`; `w_i = (H_tag("MoonBlokz/weight", seed ‖ i u32) mod (q − 1)) + 1`; `s* = Σ w_i s_i mod q`; artifact `(count u16 BE, s*, r_1..r_k)`, `34 + 32k` B, `count ≥ 1`. Verify the full point equation `s*G = Σ w_i R_i + Σ w_i e_i P_i`; signer order is part of the artifact [DEC-194, DEC-235].
   - BLS aggregate: `σ = Σ σ_i`, verified against `Σ P_i` (FastAggregateVerify), constant 50 B (min-sig) or 98 B (min-pk); rogue-key safe only with a verified proof of possession per key [DEC-248].
-- `S_head`, `S_tail` (oldest active block; `0` until the chain reaches length `W`); `W` = window length (chain-config); `Hv ∈ [1, W − 1]` = verification horizon and maximum switch depth, chain-config `verification_horizon` (default 50), identical on every node (named `H` in the PRD and [Glossary](./moonblokz-glossary.md)); horizon blocks keep the active-path flag but lie outside the window [FR48, FR58, DEC-160, DEC-206, DEC-207].
-- `M` = `max_known_node_id` watermark; node `n` exists ⇔ `n ∈ [0, M]`.
-- `av(n)` = accumulated vote (u32, checked arithmetic); `vs` = `vote_scale`, `vi` = `vote_interest`.
+- `S_head`, `S_tail` (oldest active block; `0` until the chain reaches length `W`); `W` = active-chain window length (chain configuration); `H ∈ [1, W − 1]` = verification horizon and maximum switch depth, chain configuration `verification_horizon` (default 50), identical on every node; horizon blocks keep the active-path flag but lie outside the window [FR48, FR58, DEC-160, DEC-206, DEC-207].
+- `max_known_node_id` watermark: node `n` exists ⇔ `n ∈ [0, max_known_node_id]`.
+- `av(n)` = accumulated vote (u32, checked arithmetic); the parameters `vote_scale` and `vote_interest` are written out.
 - `pk0` = node #0 public key, compiled into every node (immutable trust anchor) [FR69].
 
 ## 2. Data model (binary, little-endian)

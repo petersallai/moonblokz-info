@@ -4,7 +4,7 @@ One row per Project Lead decision that shapes behavior, requirements, public API
 
 Not repeated here: architecture decisions logged in [architecture §14](./moonblokz-blockchain-architecture.md#14-decisions-log-consolidated) (rows 1–24) and the accepted ADRs in the [ADR index](./blockchain-adrs/ADR-INDEX.md). Implementation-detail rulings that change no behavior stay in their story files.
 
-**Status:** *in force* · *done* (one-off action completed) · *superseded by DEC-n* · *withdrawn*. **Owner** names the story that carries remaining code work. **Recorded in** uses: PRD / ARCH / CFG / ST-PRD (KB documents, `§` or FR), `story x.y` (`_bmad-output/implementation-artifacts/<x>-<y>-*.md`), `epics` (`_bmad-output/planning-artifacts/epics.md`), `DW` (`deferred-work.md`), `retro-n`.
+**Status:** *in force* · *done* (one-off action completed) · *superseded by DEC-n* · *withdrawn*. **Owner** names the story that carries remaining code work. **Recorded in** uses: PRD / ARCH / CFG / ST-PRD (KB documents, `§` or FR), `story x.y` (`_bmad-output/implementation-artifacts/<x>-<y>-*.md`), with the label of the decision inside it — `Dn` the story's n-th decision, `RDn` a code-review decision of Stories 7.3–7.9 (from Story 7.10 on, code-review decisions continue the `D` series), `#n` an item of an early story's decision list, `ACn` an acceptance criterion — `epics` (`_bmad-output/planning-artifacts/epics.md`; `En-m` / `Rn` an item of an epic's reconciliation pass), `DW` (`deferred-work.md`), `retro-n`. These labels are pointers into the files and appear only in this column; the Decision column starts with its content.
 
 ## 1. Lifecycle, Intake, and Validation
 

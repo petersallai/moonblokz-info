@@ -78,6 +78,16 @@ When adding to or modifying the knowledge base, review the glossary as part of t
 
 This review only adds or revises entries that satisfy those criteria; a term that remains unambiguous within a single subsystem still does not belong in the glossary.
 
+## Notation and Identifiers
+
+The knowledge base uses one word per concept and few symbols (DEC-399):
+
+- The fixed symbols `W`, `H`, `S_head`, `S_tail`, `D` and `a` are used bare and only in their meaning; the mechanism letters come from the legend. Both are defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md#notation) Notation section, which the glossary links. Any other letter is introduced in the sentence that uses it.
+- A new shared symbol, or a new meaning for an existing one, needs a legend entry in the same change; a symbol never takes a second meaning.
+- The canonical word for a concept is the one in the glossary's [Preferred terms](./moonblokz-glossary.md#preferred-terms); a retired word, letter or code is mentioned only in quotes.
+- Decisions are cited by their `DEC-` number. Story-internal labels (a story's numbered decisions, review decisions, epic reconciliation items, acceptance criteria) appear only in the Decision Register's Recorded in column, as pointers into the story files.
+- `terminology-check.py` at the workspace root reports every retired form; it reports nothing after a knowledge-base change.
+
 ## Related Documents Sections
 
 Each knowledge-base document should help readers reach the other documents most useful alongside it. When creating a new document, include a short "Related Documents" section that links those documents — typically the other concept, algorithm, and implementation files for the same subsystem, the owning Product Requirements Document and Architecture Decision Document, and any relevant cross-cutting reference such as the System Constraints & Limits Reference or the Glossary. When modifying a document that lacks such a section, add one if its related set is clear. Keep these sections to links with a short reason each, not restated content.
