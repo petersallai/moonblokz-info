@@ -145,7 +145,7 @@ Conceptually, MoonBlokz distinguishes between:
 - **durable authoritative truth** — the retained known blocks, the node's own identity (its `node_id`, and the private key that storage keeps for the crypto module and never hands to the blockchain module — FR59 / FR68), and the saved chain-configuration,
 - and **derived operational views** — the currently selected active chain and the currently usable balance, UTXO, and vote state — recomputed from that durable base rather than stored as primary truth.
 
-The mempool and the current operating mode sit outside this durable base: the mempool is independent, network-held runtime state (empty after a restart and repopulated from ordinary network activity), and the operating mode is never persisted, since a node always restarts in the collecting phase. The authoritative persistence boundary is defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR59, and the derived projections in FR34.
+The mempool and the current operating mode sit outside this durable base: the mempool is independent, network-held runtime state (empty after a restart and repopulated from ordinary network activity), and the operating mode is never persisted, since a node always restarts in the Collecting phase. The authoritative persistence boundary is defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR59, and the derived projections in FR34.
 
 This matters because MoonBlokz must operate under bounded storage and staged validation. A node may safely retain some blockchain knowledge before it is able to derive a fully usable active state from it.
 
@@ -169,11 +169,11 @@ The combined model implies a practical lifecycle rather than one uniform runtime
 
 Conceptually, MoonBlokz operates in **two phases** joined by a single validating **processing transition**:
 
-- **collecting phase** — the node gathers blocks and looks for a dominant chain candidate,
-- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the active-chain window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the collecting phase to keep looking,
-- **ready phase** — the node tracks an active chain, validates new arrivals, and maintains bounded retention.
+- **Collecting phase** — the node gathers blocks and looks for a dominant chain candidate,
+- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the active-chain window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the Ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the Collecting phase to keep looking,
+- **Ready phase** — the node tracks an active chain, validates new arrivals, and maintains bounded retention.
 
-This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed FR3 pass to the collecting phase).
+This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed FR3 pass to the Collecting phase).
 
 The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters ready directly, without collecting or processing ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
@@ -189,7 +189,7 @@ This means startup behavior is biased toward:
 
 This emphasis fits the intended environment. On unreliable radio, recovering enough shared active state quickly can matter more than reconstructing the entire historical tree perfectly.
 
-Concretely, the collecting phase picks the qualifying segment with the highest tip sequence (lowest tip hash on ties). This is only a bootstrapping choice: once ready, branch value decides the authoritative chain and may switch away from it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23).
+Concretely, the Collecting phase picks the qualifying segment with the highest tip sequence (lowest tip hash on ties). This is only a bootstrapping choice: once ready, branch value decides the authoritative chain and may switch away from it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23).
 
 ## Staged Validation
 
@@ -478,7 +478,7 @@ This section captures only the conceptual idea and the open questions. It is not
 
 ## Processing as a Concurrent-Ingestion State (Post-MVP Concept)
 
-This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in processing are preserved but are not claimed finally valid.
+This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the Collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in processing are preserved but are not claimed finally valid.
 
 On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the collecting and ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
 

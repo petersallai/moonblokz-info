@@ -65,7 +65,7 @@ The algorithm therefore has to solve five related problems:
 
 The combined blockchain behavior is best understood as a staged runtime lifecycle rather than one uniform mode. The canonical conceptual definition of these phases belongs in [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md); this algorithm document uses the same terminology and focuses on the operational consequences of those phases.
 
-Across the blockchain knowledge-base set, the two operating phases are **collecting** and **ready**, joined by a single validating **processing transition** (the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1 "processing transition"). Processing is a transient reconstruct-and-validate pass, not a resting phase: it promotes a candidate chain to the ready phase only if every validation passes, and on failure the node falls back to the collecting phase under FR5 atomic recovery.
+Across the blockchain knowledge-base set, the two operating phases are **collecting** and **ready**, joined by a single validating **processing transition** (the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1 "processing transition"). Processing is a transient reconstruct-and-validate pass, not a resting phase: it promotes a candidate chain to the Ready phase only if every validation passes, and on failure the node falls back to the Collecting phase under FR5 atomic recovery.
 
 ## Blockchain Boundary at Algorithm Level
 
@@ -102,7 +102,7 @@ Typical responsibilities include:
 
 ### Processing transition
 
-This is a transient transition rather than a resting phase: the node has identified a candidate chain of sufficient length and now reconstructs the usable state that chain implies before it can operate. It runs as a single forward pass — not resumable across restarts (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59) — with two outcomes: success promotes the node to the ready phase, while any contradiction rejects the candidate and returns the node to the collecting phase under FR5 atomic recovery.
+This is a transient transition rather than a resting phase: the node has identified a candidate chain of sufficient length and now reconstructs the usable state that chain implies before it can operate. It runs as a single forward pass — not resumable across restarts (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59) — with two outcomes: success promotes the node to the Ready phase, while any contradiction rejects the candidate and returns the node to the Collecting phase under FR5 atomic recovery.
 
 Typical responsibilities include:
 
@@ -659,7 +659,7 @@ Before a node can operate normally, it must identify a sufficiently complete can
 
 This is a startup convergence algorithm, not yet final semantic validation. Its purpose is to reach a reconstructable candidate chain quickly.
 
-When several candidate segments satisfy a stopping condition at once, the node selects the one whose tip has the highest sequence, breaking a same-sequence tie by the lowest tip block hash (big-endian) — an in-memory, deterministic total order. This collecting-phase selection is only a bootstrapping choice of which candidate to reconstruct first: it does not determine the final authoritative chain. Once reconstruction reaches Ready phase, branch value (Algorithm 8 / branch selection below) governs the active branch, and a branch-value re-evaluation chain-switches away from the provisional pick if it was not the authoritative branch. Branch value cannot be used during acquisition because it is defined relative to an active-chain tail that does not yet exist. Aligning the collecting tie-break with the fuller Ready-phase rule (tip serialized size → tip hash) is a deferred optimization that would avoid one otherwise-unnecessary chain-switch in the rare equal-sequence / equal-branch-value case; the MVP uses hash only, because block-tree metadata does not retain tip size or creator and the fuller rule would require reading tip block content. See `moonblokz-blockchain-prd.md` FR2.
+When several candidate segments satisfy a stopping condition at once, the node selects the one whose tip has the highest sequence, breaking a same-sequence tie by the lowest tip block hash (big-endian) — an in-memory, deterministic total order. This Collecting-phase selection is only a bootstrapping choice of which candidate to reconstruct first: it does not determine the final authoritative chain. Once reconstruction reaches Ready phase, branch value (Algorithm 8 / branch selection below) governs the active branch, and a branch-value re-evaluation chain-switches away from the provisional pick if it was not the authoritative branch. Branch value cannot be used during acquisition because it is defined relative to an active-chain tail that does not yet exist. Aligning the collecting tie-break with the fuller Ready-phase rule (tip serialized size → tip hash) is a deferred optimization that would avoid one otherwise-unnecessary chain-switch in the rare equal-sequence / equal-branch-value case; the MVP uses hash only, because block-tree metadata does not retain tip size or creator and the fuller rule would require reading tip block content. See `moonblokz-blockchain-prd.md` FR2.
 
 ## Algorithm 2B: Full-Chain Reconstruction After Acquisition
 

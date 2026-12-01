@@ -18,7 +18,7 @@ The three-type Owned + View + Builder model for `Block` / `Transaction` (per FR6
 - Prevents underestimating lifecycle complexity.
 - Helps avoid accidental misuse of structures across modes.
 - Keeps lifecycle-driven design explicit.
-- Encourages deliberate treatment of collecting-phase, processing-transition, and ready-phase behavior.
+- Encourages deliberate treatment of Collecting-phase, processing-transition, and Ready-phase behavior.
 
 #### Trade-offs
 - May increase implementation complexity.

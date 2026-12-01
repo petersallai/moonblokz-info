@@ -80,12 +80,12 @@ The **processing** phase is a reconstruction pass over a candidate chain, and it
 
 ## Failed Full-Chain Validation Recovery
 
-Failure during full-chain validation in the processing phase is a distinct situation from restart. The chain has been traversed and the reconstruction failed against a rule that is already enforceable at the reached position.
+Failure during full-chain validation in the Processing phase is a distinct situation from restart. The chain has been traversed and the reconstruction failed against a rule that is already enforceable at the reached position.
 
 Recovery combines two scoped actions that must be applied together, not substituted for each other:
 
 1. **Reconstruction working-set rollback** — the derived state accumulated during the forward traversal is discarded in full and atomically, regardless of the durable-deletion path chosen below. This always applies and restores the module to a clean state before returning to collecting.
-2. **Durable-storage deletion under the FR5 processing-phase deletion path** — the block proven invalid by the re-execution is removed from durable storage as well. If the specific offending block can be identified from the failure signal, only that block is deleted. If it cannot be precisely identified, the fallback is to delete **exactly one block — the candidate chain's head**; repeating this single-block drop across subsequent collecting → processing cycles eventually expels the offender. There is no configurable fallback depth. Every transitive descendant of a deleted block — every block whose `previous_hash` chain passes through it — is also deleted, since a block has exactly one parent link and that link cannot be re-routed (the `previous_hash` is immutable). This explicitly includes every block on the candidate chain between the offender and the pre-failure tip when the offender is precisely identified. Sibling subtrees on other branches of the block-tree (blocks whose `previous_hash` chain does not pass through any deleted block) are unaffected and remain in storage.
+2. **Durable-storage deletion under the FR5 Processing-phase deletion path** — the block proven invalid by the re-execution is removed from durable storage as well. If the specific offending block can be identified from the failure signal, only that block is deleted. If it cannot be precisely identified, the fallback is to delete **exactly one block — the candidate chain's head**; repeating this single-block drop across subsequent collecting → processing cycles eventually expels the offender. There is no configurable fallback depth. Every transitive descendant of a deleted block — every block whose `previous_hash` chain passes through it — is also deleted, since a block has exactly one parent link and that link cannot be re-routed (the `previous_hash` is immutable). This explicitly includes every block on the candidate chain between the offender and the pre-failure tip when the offender is precisely identified. Sibling subtrees on other branches of the block-tree (blocks whose `previous_hash` chain does not pass through any deleted block) are unaffected and remain in storage.
 
 After these actions, the module returns to Collecting phase and resumes dominant-chain acquisition on the remaining retained history.
 
@@ -93,7 +93,7 @@ The durable deletion is required for forward progress, not optional cleanup. If 
 
 Discarding the working-set in full is preferred for atomicity and simplicity: working-set state and durable storage are separate layers, so a full working-set reset does not remove durable blocks beyond those identified by the deletion path. The single-block durable fallback keeps recovery bounded and predictable without introducing a configuration surface whose correct value would be hard to reason about in practice.
 
-This recovery path is distinct from the intake-time persistence threshold of FR16: intake remains permissive, and durable deletion here is authorized only by the processing-phase "proven invalid" evidence produced by the re-execution itself.
+This recovery path is distinct from the intake-time persistence threshold of FR16: intake remains permissive, and durable deletion here is authorized only by the Processing-phase "proven invalid" evidence produced by the re-execution itself.
 
 ## Authoritative Versus Derived State
 
