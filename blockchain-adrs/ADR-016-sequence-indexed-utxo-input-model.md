@@ -25,7 +25,7 @@ Spent-state for UTXO outputs shall be represented as a **per-block available-UTX
 
 *Note (2026-10-12):* "co-located with the block" means kept with the block's in-memory cache entry, not written to flash: the bitfield is derived, not durable, and is rebuilt by forward replay ([PRD](../moonblokz-blockchain-prd.md) FR34; [architecture](../moonblokz-blockchain-architecture.md) §6.2).
 
-The available-UTXO bitfield is a **derived projection** of the current active chain, not durable blockchain truth. The authoritative record of spend events remains the transactions contained in accepted blocks. On chain switch, the bitfields covering blocks inside the rollback scope shall be recomputed by forward-replaying the new active chain from the common ancestor, consistent with the chain-switch reconciliation workflow defined in PRD FR23 and realized in `moonblokz-blockchain-architecture.md` §4.2 (`reconciliation.rs`).
+The available-UTXO bitfield is a **derived projection** of the current active chain, not durable blockchain truth. The authoritative record of spend events remains the transactions contained in accepted blocks. On chain switch, the bitfields covering blocks inside the undo scope shall be recomputed by forward-replaying the new active chain from the common ancestor, consistent with the chain-switch reconciliation workflow defined in PRD FR23 and realized in `moonblokz-blockchain-architecture.md` §4.2 (`reconciliation.rs`).
 
 **Decision driver (Project Lead, 2026-10-18; DEC-130):** processing performance. A sequence reference resolves with a RAM-only ancestor walk and exactly one block read; a hash reference has to be found by re-reading and re-hashing candidate blocks (or through a hash-keyed index the embedded target cannot afford).
 
@@ -41,7 +41,7 @@ The available-UTXO bitfield is a **derived projection** of the current active ch
 
 #### Trade-offs
 - UTXO references are meaningful only on a specific active chain: the same `(sequence, output_index)` pair may refer to different outputs on different branches. The blockchain module must resolve the reference against the current active chain only.
-- Chain-switch reconciliation must explicitly recompute the available-UTXO bitfields of blocks inside the rollback scope; this is a bounded, deterministic operation but must be an explicit step of the workflow.
+- Chain-switch reconciliation must explicitly recompute the available-UTXO bitfields of blocks inside the undo scope; this is a bounded, deterministic operation but must be an explicit step of the workflow.
 - Signatures over UTXO input references now commit to a sequence rather than to a content-addressable hash. Transactions that reference a sequence whose content changes across a chain switch become invalid — this is the correct behavior (the referenced UTXO is no longer available), but implementers must understand the implication.
 - Long-disconnect forks (per blockchain module PRD FR64) cause the sequence namespace to diverge between the two evolving chains; cross-fork UTXO reference is undefined. MVP does not attempt reconciliation, so this is acceptable.
 - Carry-forward across the active-chain window boundary produces a new `(sequence, output_index)` pair for the carried-forward UTXO; pre-carry-forward references do not continue to resolve. This matches the previous hash-based behavior, where carry-forward produced a new transaction hash.
@@ -51,7 +51,7 @@ This decision implies that later design work and dependent artifacts must define
 - the binary serialization of the UTXO input field (Sections 6.1 and 10 of the algorithm document),
 - the complex-transaction validity rules so that input existence and unspent status are resolved against the sequence-indexed block storage and the per-block available-UTXO bitfield (Algorithm 13),
 - the carry-forward algorithm so that the unspent output set is read from the available-UTXO bitfield of the dropping block (Algorithm 12),
-- the chain-switch reconciliation workflow so that the available-UTXO bitfields within the rollback scope are recomputed as part of the forward-replay step (PRD FR23 and the derived-state projection definitions; realized in architecture §4.2 `reconciliation.rs`),
+- the chain-switch reconciliation workflow so that the available-UTXO bitfields within the undo scope are recomputed as part of the forward-replay step (PRD FR23 and the derived-state projection definitions; realized in architecture §4.2 `reconciliation.rs`),
 - the implementation-level representation of derived state: the "Live UTXO state" section of the implementation document shall be reframed as a per-block available-UTXO bitfield projection.
 
 This ADR does not change the carry-forward policy itself (ADR-013): custodian-fee reduction, compression into consecutive blocks, and below-fee discard all continue to apply. It changes only the representation of UTXO identity and spent state.

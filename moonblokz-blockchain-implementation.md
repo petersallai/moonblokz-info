@@ -241,7 +241,7 @@ If the node retains a larger verification horizon, such as roughly an extra chai
 - storage sizing,
 - pruning policy,
 - validation latency after branch changes,
-- how deep a reorganization the chain accepts, and so how long both sides of a partition may advance before they can no longer be reconciled.
+- how deep a chain switch the chain accepts, and so how long both sides of a partition may advance before they can no longer be reconciled.
 
 ## Configuration Boundaries Suggested by Parts III, IV, and V
 
@@ -318,7 +318,7 @@ The bootstrap is realized in [`moonblokz-blockchain-architecture.md`](./moonblok
 
 Active-chain switch is not just a matter of choosing a new tip hash. It is a rare but first-class correction event: the Chain Knowledge Core remains the orchestrating truth source while derived subsystems (per-node accumulated vote and creator-order state, node-derived active balances, branch bookkeeping, mempool eligibility) are reconciled against the newly selected branch. A practical strategy is to walk backward to the common ancestor and then forward along the new active branch while updating derived state incrementally — chain switch is a structured recomputation workflow rather than a side effect attached to tip replacement.
 
-The concrete reconciliation workflow (backward walk → forward walk; available-UTXO bits restore/replay; balance rollback/replay; accumulated-vote rollback/apply; FR32 mempool reconciliation and FR15 re-classification of Deferred entries (Story 7.5); FR58 switch bound) is defined in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs` module) and in PRD FR23.
+The concrete reconciliation workflow (backward walk → forward walk; available-UTXO bits restore/replay; balance undo/replay; accumulated-vote undo/apply; FR32 mempool reconciliation and FR15 re-classification of Deferred entries (Story 7.5); FR58 switch bound) is defined in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs` module) and in PRD FR23.
 
 ## Scheduling Implications of snake_chain
 

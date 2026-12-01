@@ -100,7 +100,7 @@ If an approval cannot collect `r_eff` signatures in time, the subgroup is **not*
 - Aligns with the bounded-aggregation principle from `moonblokz-crypto-concept.md` by treating the crypto ceiling as a hard chain-config bound.
 
 #### Trade-offs
-- The "active node" definition is per-branch, so in rare multi-branch situations each branch computes its own subgroup. This is consistent with the active-chain-centered model but must be remembered when reasoning about reorgs.
+- The "active node" definition is per-branch, so in rare multi-branch situations each branch computes its own subgroup. This is consistent with the active-chain-centered model but must be remembered when reasoning about chain switches.
 - Chain-config validation must know the active crypto backend in order to reject `required_support` values that exceed that backend's `MAX_AGGREGATED_SIGNATURES`.
 - A newly registered node becomes "active" only once it creates a block within the window; its registration, transactions and signatures alone do not count (DEC-185, DEC-241).
 
