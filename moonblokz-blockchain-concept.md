@@ -229,7 +229,7 @@ These store the chain configuration, signed by node #0 and locked for the lifeti
 
 This means the configuration is not just deployment metadata. It is part of durable chain state and must remain available inside the active chain.
 
-### 4. Approval approval evidence blocks
+### 4. Approval evidence blocks
 
 These record proof that a branch deviation from the normal accumulated-vote-based creator-selection rule received majority support.
 

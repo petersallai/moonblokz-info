@@ -103,7 +103,7 @@ A node relays a block or support message only after accepting it, so each relay 
 |---|---:|---|
 | Full transaction block (18 transfers + block signature) | about 4.0 s | median propagation about 45 s |
 | Low-traffic block (3 transfers + block signature) | about 0.84 s | median propagation about 36 s |
-| Approval approval evidence block, `r = 40` | about 13.5 s | median propagation about 1.2 min |
+| Approval evidence block, `r = 40` | about 13.5 s | median propagation about 1.2 min |
 | Support message | 0.21 s | the proposer needs 40 (about 8.4 s); a node that relays all 79 spends about 17 s |
 | One approval round, `r = 40` | — | about 2.5–3.5 min from a node's receipt of the deviation to its receipt of the evidence (about 4–5.5 min at the 90th percentile, scaled as before): block to the subgroup 0.6–0.75 min, 40 supports to the proposer about 0.7–1.4 min, evidence about 1.2 min. The radio, not verification, now dominates. DEC-203's 15-minute later grace step was set on the earlier 9–11-minute figure; whether to shorten it is open (O-040) |
 | FR3 pass over `W + H = 550` blocks | about 8 min (low traffic) to 36 min (full blocks) | plus about 14 s per approval evidence block |
