@@ -30,7 +30,7 @@ The subgroup is drawn from the **voting set** `A'` = `A` without the deviation's
 #### Seed
 
 ```
-seed = H( "MBSEED"  ‖  proposed_sequence  ‖  circulating_currency(p − 1)  ‖  proposer_node_id )
+seed = SHA-256( "MBSEED"  ‖  proposed_sequence  ‖  circulating_currency(p − 1)  ‖  proposer_node_id )
 ```
 
 - `circulating_currency(p − 1)` is the money on the chain after block `p − 1` — every balance plus every available UTXO amount inside the active-chain window (DEC-304), taken as `min(total, u64::MAX)` of an exact total (DEC-387) — the Story 7.6 projection, maintained per block and identical on every node holding `p − 1` (Project Lead, 2026-10-28; DEC-192). Below the live position it is the live total minus the per-block deltas of at most `H` blocks, walked at each evaluation (DEC-317, DEC-386).
@@ -45,7 +45,7 @@ seed = H( "MBSEED"  ‖  proposed_sequence  ‖  circulating_currency(p − 1)  
 For every active node `n`, compute a deterministic 64-bit ordering key:
 
 ```
-node_value(n) = ( H(seed ‖ node_id(n))  mod 2³² ) · 2³²  +  node_id(n)
+node_value(n) = ( SHA-256(seed ‖ node_id(n))  mod 2³² ) · 2³²  +  node_id(n)
 ```
 
 - `node_id` is a fixed 32-bit value, so the full `node_value` fits in 64 bits with a deterministic tiebreaker.
@@ -65,7 +65,7 @@ m     = min( 2 · r_eff − 1 ,  |A'| )
 
 #### Encodings
 
-`H` is SHA-256. Integers inside a preimage are little-endian, ASCII tags carry no terminator, and `H(…) mod 2³²` reads the digest as a big-endian unsigned integer, so it is the digest's last 4 bytes, big-endian — the knowledge base's single rule for a digest as a number (Project Lead, 2026-11-11; DEC-218):
+`H` is SHA-256. Integers inside a preimage are little-endian, ASCII tags carry no terminator, and `SHA-256(…) mod 2³²` reads the digest as a big-endian unsigned integer, so it is the digest's last 4 bytes, big-endian — the knowledge base's single rule for a digest as a number (Project Lead, 2026-11-11; DEC-218):
 
 | Preimage | Layout | Bytes |
 |---|---|---|
@@ -108,7 +108,7 @@ If an approval cannot collect `r_eff` signatures in time, the subgroup is **not*
 
 - **Modulo-class partitioning on a seed**: cheap, but does not give a precise `m`, so the "50%+1 inside the subgroup" invariant is hard to preserve.
 - **Threshold-based sortition (hash < target)**: elegant and Algorand-style, but produces a probabilistic subgroup size that conflicts with the deterministic `m`-from-`required_support` derivation.
-- **Seed = H(past\_anchor ‖ proposer ‖ proposed\_block\_hash)**: rejected because the proposer can grind the proposed block's content (transaction ordering, optional fields) to bias the resulting subgroup. Including the proposed block hash in the seed opens a grind surface rather than strengthening the commitment.
+- **Seed = SHA-256(past\_anchor ‖ proposer ‖ proposed\_block\_hash)**: rejected because the proposer can grind the proposed block's content (transaction ordering, optional fields) to bias the resulting subgroup. Including the proposed block hash in the seed opens a grind surface rather than strengthening the commitment.
 - **Late-binding signature-modulo membership**: deciding subgroup membership from `support_message_signature mod N` would conceal subgroup identity until support messages arrive, raising the cost of selective targeting (jamming, isolation, DoS) against members whose identities are otherwise predictable as soon as the proposer is known. Rejected because the criterion is verifiable from each individual support message but is not reconstructible from the BLS-aggregated evidence block, since per-supporter signatures are absorbed by aggregation; only Schnorr `MultiSignature` evidence (which retains per-supporter signatures) preserves the audit path, at the cost of forfeiting the BLS profile's compact-evidence advantage. The scheme also yields a probabilistic `m`, sharing the precision concern of the modulo-class partitioning and threshold-based sortition variants above.
 - **In-subgroup expansion fallback (widen `m` when signatures are insufficient)**: rejected because MoonBlokz already has a grace-period expansion mechanism. Duplicating it inside the subgroup concept would blur two responsibilities.
 
@@ -116,4 +116,4 @@ If an approval cannot collect `r_eff` signatures in time, the subgroup is **not*
 
 This decision left three items to later design work. Two are settled: the approval evidence payload layout (DEC-195) and the chain-config check `required_support ≤ MAX_AGGREGATED_SIGNATURES(backend)` (§6 check 3, DEC-075, built in Story 6.4). Still open is the interaction between the subgroup rule and the detailed grace-period progression, particularly for back-to-back approvals under `snake_chain` precedence (Algorithm 18; Story 8.5).
 
-The BC-FR71 twin round reuses this selection with a domain-separated seed bound to the conflict and the round index, `H("twin" ‖ s ‖ circulating_currency(P) ‖ c ‖ k)` (DEC-192, DEC-277), over the active set at the twins' shared parent `P`, without the equivocating creator `c`; both sides of the conflict draw the same subgroup in a round, so with `r_eff` a strict majority at most one side is approved. Because its signers are a bitmap over the subgroup positions, the active set must be bit-identical on every node; the evaluation point and membership rule above make it so (DEC-185). The round-opening fact block carries the ranked subgroup, because `A` at `P` cannot be recomputed once the head passes `s + H − 1` (DEC-278), and the round index `k`, which keys a member's one support per round (DEC-283).
+The BC-FR71 twin round reuses this selection with a domain-separated seed bound to the conflict and the round index, `SHA-256("twin" ‖ s ‖ circulating_currency(P) ‖ c ‖ k)` (DEC-192, DEC-277), over the active set at the twins' shared parent `P`, without the equivocating creator `c`; both sides of the conflict draw the same subgroup in a round, so with `r_eff` a strict majority at most one side is approved. Because its signers are a bitmap over the subgroup positions, the active set must be bit-identical on every node; the evaluation point and membership rule above make it so (DEC-185). The round-opening fact block carries the ranked subgroup, because `A` at `P` cannot be recomputed once the head passes `s + H − 1` (DEC-278), and the round index `k`, which keys a member's one support per round (DEC-283).
