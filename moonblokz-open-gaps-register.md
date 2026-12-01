@@ -91,7 +91,7 @@ The concept does not change MVP requirements and does not commit to parameter ra
 
 ### OG-007 — Processing as a concurrent-ingestion lifecycle state
 
-The MVP treats processing as a transient reconstruct-and-validate pass: a single forward pass, not resumable across restarts (BC-FR3 / BC-FR59), that falls back to collecting under FR5 atomic recovery on any contradiction. The post-MVP concept promotes processing to a first-class operating state that continues to ingest blocks while reconstruction runs. It leaves these questions open:
+The MVP treats processing as a transient reconstruct-and-validate pass: a single forward pass, not resumable across restarts (BC-FR3 / BC-FR59), that falls back to Collecting under FR5 atomic recovery on any contradiction. The post-MVP concept promotes processing to a first-class operating state that continues to ingest blocks while reconstruction runs. It leaves these questions open:
 
 1. whether the reconstruction pass stays atomic-and-non-resumable while only intake runs alongside it, or processing itself becomes resumable (reconciling BC-FR3 / BC-FR59),
 2. which state FR5 atomic recovery rolls back on failure, and which concurrently-ingested blocks survive into the fallback collecting round,

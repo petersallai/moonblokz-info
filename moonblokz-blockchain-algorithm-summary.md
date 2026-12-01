@@ -62,7 +62,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
 
 ## 4. Lifecycle
 
-`collecting → processing pass → ready`; a failed pass returns to collecting; a restart always re-enters collecting, and so does a chain switch whose restore fails [FR1–FR5, FR59, DEC-205].
+`collecting → processing pass → ready`; a failed pass returns to Collecting; a restart always re-enters Collecting, and so does a chain switch whose restore fails [FR1–FR5, FR59, DEC-205].
 
 - **Collecting**: store every parseable block passing Tier 1; recover missing parents (≤ 1 request per tick, to the most-overdue Stored head, under per-head retry and global minimum-emit throttles) [FR19, FR46]. Stop when a continuous segment is (genesis-anchored ∨ length ≥ `W + H`) ∧ contains a chain-config block (DEC-177); choose `argmax tip.sequence`, tie `argmin tip.hash` — not branch value [FR2].
 - **Config commitment**: the first chain-config block whose `content_sig` verifies against `pk0` and which the configuration module accepts is loaded tentatively; before ready the candidate's configuration must byte-match it, then it is durably locked (set-once). Chain-config-derived failures invalidate blocks only after the lock, except the UTXO-reference `W` bound and the per-block UTXO-output cap [FR8, FR9, DEC-129, DEC-133].
@@ -71,7 +71,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
   - Window-anchored candidate: replay obligations whose dropping block precedes the segment are trusted; a UTXO input referencing a block below the anchor is trusted (declared amount included) if `≤ W` back, invalid if further [FR3, FR6, DEC-129].
   - Window-anchored candidate with earliest block `a`: a node's `av` is seeded only from its first seed source at or after `a + H`, and checks that depend on its `av` are auto-accepted before it; the `W + H` length gives every node such a seed [FR3, DEC-177]. The pass evaluates the FR48 binding wherever the dropped block lies in the segment (window-anchored: from `a + W`), and a skipped replay is exact evidence of invalidity [FR3, DEC-204].
   - `max_known_node_id` starts from the earliest balance block's `max_node_id` (0 at genesis).
-  - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (if unidentifiable: the candidate head only); return to collecting [FR5].
+  - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (if unidentifiable: the candidate head only); return to Collecting [FR5].
 - **Ready**: intake, extension, fork choice, block production, approval.
 
 ## 5. Block intake and validity
@@ -174,7 +174,7 @@ For a dropping transaction block `t` with unspent set `O = {o : U_t[o] = 1}`: on
 - Twin hold: a ready node never switches to a branch whose first divergent block is a same-parent twin of its own block unless that branch carries an approved twin fact block for its twin [FR70, FR71].
 - Re-evaluation only when a non-active head is extended (including a new fork) or goes Stored → Connected. Only the affected heads are compared with the active head, once per admission: the highest-ranked admissible one; if that switch fails at Tier 3, the next-ranked affected head that still outranks the active head is tried [FR22, DEC-152, DEC-193].
 - Switch at divergence point `D` [FR23, FR58, DEC-159]:
-  - `D ≥ S_head − H + 1`, measured against the node's own head: atomic undo to `D` and forward redo with Tier 3; the mempool is reconciled per block. The walk may undo below the FR3 pass's seed points, because a seed's undo is identity and the states below it follow from the exact inverses (no completeness horizon, DEC-211); a signature pre-pass first checks fork-independent creators, and the replay's tail releases wait for the commit, so a Tier 3 failure restores the original chain in place and deletes the offending block with its descendants (no FR5); a fault during the restore re-enters collecting over the retained tree (DEC-205). No switch trusts a block it cannot see: it runs only when every block its replay or a restore drops or references is retained, and the replay evaluates the FR48 binding of every replayed block; until Story 6.14 retains the horizon a chain at least `W` long does not switch [DEC-166..170, DEC-204, DEC-205].
+  - `D ≥ S_head − H + 1`, measured against the node's own head: atomic undo to `D` and forward redo with Tier 3; the mempool is reconciled per block. The walk may undo below the FR3 pass's seed points, because a seed's undo is identity and the states below it follow from the exact inverses (no completeness horizon, DEC-211); a signature pre-pass first checks fork-independent creators, and the replay's tail releases wait for the commit, so a Tier 3 failure restores the original chain in place and deletes the offending block with its descendants (no FR5); a fault during the restore re-enters Collecting over the retained tree (DEC-205). No switch trusts a block it cannot see: it runs only when every block its replay or a restore drops or references is retained, and the replay evaluates the FR48 binding of every replayed block; until Story 6.14 retains the horizon a chain at least `W` long does not switch [DEC-166..170, DEC-204, DEC-205].
   - `D ≤ S_head − H`: the branch never becomes active and is reclaimed when it leaves the bound — at the head extension, switch commit or Ready entry that moves its fork point to `S_head − H − 1` or below, never at the window drop; a Stored fragment whose missing parent lies at `q ≤ S_head − H` likewise [FR58, DEC-208]; Ready phase has no full-reconstruction path.
 - Storage pressure evicts exactly one side branch, the lowest `BV` (ties: lowest tip sequence, creator id, hash), back to the shared ancestor; active-chain and horizon blocks are never evicted [FR57]. `chain_heads` overflow evicts, in Ready phase, a Stored head before any Connected one — the Stored head farthest from `S_head` — and otherwise the lowest `head_sequence` [FR19, DEC-188].
 
@@ -187,7 +187,7 @@ For a dropping transaction block `t` with unspent set `O = {o : U_t[o] = 1}`: on
 
 ## 13. Genesis and trust anchor [FR54, FR69]
 
-Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node_id = 0`, `new_pk = pk0`) and a self-transfer of the initial supply, `vote = 0`; it bypasses balance and fee checks and sets `max_known_node_id := 0`. Block #1: the chain-config block with `content_sig` by `sk0`. Bootstrap exceptions apply only when sequence ∈ {0, 1} ∧ the content matches. Only node 0 can initiate genesis; it locks the configuration and enters ready directly. Any artifact asserting a node-0 key other than `pk0` is exact evidence of invalidity.
+Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node_id = 0`, `new_pk = pk0`) and a self-transfer of the initial supply, `vote = 0`; it bypasses balance and fee checks and sets `max_known_node_id := 0`. Block #1: the chain-config block with `content_sig` by `sk0`. Bootstrap exceptions apply only when sequence ∈ {0, 1} ∧ the content matches. Only node 0 can initiate genesis; it locks the configuration and enters Ready directly. Any artifact asserting a node-0 key other than `pk0` is exact evidence of invalidity.
 
 ## 14. Parameters (chain-config id, default) [config §4.1, §6]
 
@@ -215,7 +215,7 @@ Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The othe
 Each entry is defined in the [Open Gaps Register](./moonblokz-open-gaps-register.md):
 
 - None open within the MVP blockchain scope since DEC-196.
-- Post-MVP: [OG-005] UTXO saturation / dynamic custodian fee; [OG-006] long-disconnect recovery; [OG-007] concurrent ingestion while processing; [OG-010] sequence wrap.
+- Post-MVP: [OG-005] UTXO saturation / dynamic custodian fee; [OG-006] long-disconnect recovery; [OG-007] concurrent ingestion while Processing; [OG-010] sequence wrap.
 
 ## 16. Security-relevant facts (stated, not evaluated)
 

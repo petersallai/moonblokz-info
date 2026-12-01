@@ -175,7 +175,7 @@ Conceptually, MoonBlokz operates in **two phases** joined by a single validating
 
 This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed FR3 pass to the Collecting phase).
 
-The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters ready directly, without collecting or processing ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
+The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters Ready directly, without collecting or processing ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
 ## Dominant Chain Acquisition as the First Objective
 
@@ -353,7 +353,7 @@ Part IV defines a two-block genesis model:
 - **Block #0** is a transaction block created by node `#0`, containing node `#0` registration and an initial self-transfer representing the initial currency.
 - **Block #1** is the chain configuration block, also created by node `#0`.
 
-Genesis is a local `initiateGenesis` command available only to node #0; it fixes the initial currency in block #0 (not in the configuration), durably locks the configuration and enters ready directly ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
+Genesis is a local `initiateGenesis` command available only to node #0; it fixes the initial currency in block #0 (not in the configuration), durably locks the configuration and enters Ready directly ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
 Conceptually, this means MoonBlokz does not begin from a purely symbolic genesis. It begins from the smallest chain state that can bring the system into normal operation.
 
@@ -478,7 +478,7 @@ This section captures only the conceptual idea and the open questions. It is not
 
 ## Processing as a Concurrent-Ingestion State (Post-MVP Concept)
 
-This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the Collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in processing are preserved but are not claimed finally valid.
+This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the Collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in Processing are preserved but are not claimed finally valid.
 
 On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the collecting and ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
 
@@ -490,7 +490,7 @@ The proposed mechanism keeps the reconstruct-and-validate work running against a
 
 - incoming blocks are parsed, stored, and connected to known ancestry during processing, exactly as the existing [staged validation](#staged-validation) model already allows, instead of being merely held pending completion of the pass;
 - the reconstruction pass targets a specific candidate chain captured when processing begins, so that its forward traversal remains well-defined even as new blocks arrive;
-- when the pass completes successfully the node promotes to ready; when it fails it falls back to collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next collecting round rather than being discarded with the failed working set.
+- when the pass completes successfully the node promotes to Ready; when it fails it falls back to Collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next collecting round rather than being discarded with the failed working set.
 
 ### Fit with existing structural decisions
 
