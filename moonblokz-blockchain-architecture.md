@@ -372,13 +372,16 @@ pub enum ReceiveSupportOutcome {                                   // FR26 (Stor
 }
 
 // Similar for ReceiveTransactionOutcome, InitOutcome.
-// TickOutcome carries the scheduler-driven effects, e.g.
-// SendParentRecoveryRequest(ParentRecoveryRequest) (FR19, Story 4.4).
+// TickOutcome carries the scheduler-driven effects: today
+// SendParentRecoveryRequest(ParentRecoveryRequest) (FR19, Story 4.4). Story 8.4
+// owns the full variant set and the one-per-call precedence (DEC-409): a block
+// the local node created (8.3; creation is never an intake outcome, DEC-406),
+// a support (8.5), the replenishment request and the FR9 pacing release (DEC-410).
 // (Genesis Block #1 is no longer a tick effect — both genesis blocks are
 // produced by `process_genesis`; see §3.6 and decision row 19.)
 ```
 
-`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the node runtime frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. Story 7.5 adds two steps around it: FR15's re-evaluation of the Deferred entries runs first, once per call in which FR32 step (3) ran, Ready only (DEC-371), and FR13 last, only while the outcome is still `AcceptedSilently` — when support is due, FR13 does not run in that call and nothing is held for a later one (DEC-378). The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds.
+`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the node runtime frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. Story 7.5 adds two steps around it: FR15's re-evaluation of the Deferred entries runs first, once per call in which FR32 step (3) ran, Ready only (DEC-371), and FR13 last, only while the outcome is still `AcceptedSilently` — when support is due, FR13 does not run in that call and nothing is held for a later one (DEC-378). The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds inside Story 8.4's precedence rule (DEC-409).
 
 ### 3.3 Mempool sub-crate API
 
@@ -499,8 +502,8 @@ pub struct GenesisBlocks {
 
 // TickOutcome — no genesis variant: both genesis blocks come from
 // `process_genesis`, not from a tick (see decision row 19).
-pub enum TickOutcome<'a> {
-    // ... existing variants
+pub enum TickOutcome {
+    // Epic 8 adds its variants under Story 8.4's precedence rule (DEC-406, DEC-409, DEC-410)
     Idle,                                              // no time-driven behavior fired
     SendParentRecoveryRequest(ParentRecoveryRequest),  // FR19 — Story 4.4 (scheduler-driven)
 }
@@ -528,11 +531,11 @@ Note (post-genesis-redesign): construction itself is now unified in the single `
 
 ## 4. Internal module structure (Step 6 §1, §4)
 
-### 4.1 15 internal modules + `api/`
+### 4.1 17 internal modules + `api/`
 
 ```mermaid
 graph TB
-    PublicAPI["api/<br/>(public Blockchain&lt;...&gt; struct, 15 public methods;<br/>logic in 14 child modules)"]
+    PublicAPI["api/<br/>(public Blockchain&lt;...&gt; struct, 16 public methods;<br/>logic in 18 child modules)"]
 
     subgraph CoreOrch["Core orchestration"]
         Lifecycle["lifecycle.rs<br/>FR1-FR8, FR54, FR59"]
@@ -590,7 +593,7 @@ graph TB
     Queries --> AvailableUtxo
 ```
 
-`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
+`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `fact` (FR71 twin fact block), `redissemination` (FR15 / FR13; Story 7.5), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries); the outcome types are `outcomes`. Epic 8's FR44–FR47 logic reads private fields, so it goes into new `api/` children too; the top-level `creator.rs`, `scheduler.rs` and `emit_scratch.rs` keep only pure types and are removed if they stay empty (DEC-266). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
 
 ### 4.2 Module-by-module summary
 
@@ -599,7 +602,7 @@ The full per-module breakdown (processes / data structures / relationships / API
 | Module | Primary FR | Owns / mutates |
 |---|---|---|
 | `lifecycle.rs` | FR1-FR8, FR54, FR59 | `lifecycle_phase: LifecyclePhase` (1 B on Blockchain) |
-| `scheduler.rs` | FR46 | `SchedulerState` (~88 B) |
+| `scheduler.rs` | FR46 | `SchedulerState` (§6.7; a unit stub today) — pure state; the FR46 logic is `api/` methods (DEC-266, DEC-410), Story 8.4 |
 | `blocks.rs` | FR18 | `BlockTable { blocks: [BlockEntry; 600] }` (48 KB) |
 | `chain_heads.rs` | FR19 | `ChainHeadsTable { heads: [ChainHeadEntry; 40] }` (2.88 KB — Story 4.4, §6.3) |
 | `snake_chain.rs` | FR48-FR53 | 2 u32 indices on Blockchain (8 B, §6.4); stateless tail-drop classification and binding |
@@ -609,12 +612,12 @@ The full per-module breakdown (processes / data structures / relationships / API
 | `reconciliation.rs` | FR23, FR58 | (stateless: the switch admission rule — FR58's bound and the DEC-204 evaluability condition, against the tail and the horizon root (Story 6.14; no completeness horizon, DEC-211); the walk itself is `Blockchain` methods in `api/switch.rs` (Story 6.18; private, or `pub(super)` where another `api` file or the `api` tests call them), because the state it rewrites is private to `api` — `switch_toward`, `undo_active_head` / `undo_committed_block`, the replay through the shared step against a virtual tail, `commit_switch`, `restore_original`; DEC-171) |
 | `node_info.rs` | FR6, FR50, FR67/FR69 | 4 parallel arrays SoA (~44 / ~108 / ~60 KB: Schnorr / `bls-min-sig` / `bls-min-pk`) |
 | `available_utxo.rs` | ADR-016, FR3, FR51 | (operates on `BlockEntry.available_utxo` co-located) |
-| `creator.rs` | FR44/FR45/FR47 | (stateless; uses `bc.crypto.sign`) |
+| `creator.rs` | FR44/FR45/FR47 | (doc stub; the FR44 / FR45 / FR47 logic reads private fields, so it lives in `api/` children, DEC-266; the creator signs through chain-types `BlockBuilder::build_signed`; removed if it stays empty) |
 | `approval.rs` | FR12/FR15/FR27/FR71 | `ApprovalAccumulator` (ranked subgroup and serialized supports, 3 688 B Schnorr, DEC-236; built in Story 6.6, whose open seam, lifecycle predicate, approval evidence builder and FR29 step are `Blockchain` methods over private fields, in `api/proposer.rs` since Story 6.18); from Story 6.4 the ADR-015 subgroup math (seed, `node_value`, `r_eff` / `m`, rank-counting membership; encodings DEC-218), `SupportMessage` and the 45 B signed support content, and the `NonConflictRing` (16 entries, ~208–256 B) with the support floor `F` (DEC-219); from Story 6.13 the twin-round seed of `(c, s, P, k)` and ring `kind = 1` keyed `(c, s, k)` (DEC-277); from Story 6.5 the inbound `SupportView` and its parse (DEC-229), the `SupportDedupe` FIFO (128 × 12 B + 1 B cursor, DEC-230, DEC-231) and the FR26 intake checks; the active-set counter (DEC-213) and the dedupe cache are `Blockchain` fields |
 | `queries.rs` | FR40-FR43 | (stateless) |
 
 Twin handling (FR70–FR72; Stories 6.12, 6.13) adds no module and keeps no conflict or approval state (DEC-273, DEC-276). The creator-signature preimage is the 90-byte `header before the signature field ‖ SHA-256(payload)`, the same bytes for the signer, which builds them in place in the block buffer, and the verifier, which copies them (`moonblokz-chain-types`, DEC-272); a twin fact block's proof shares the preimage function. The FR70 hold sits in the candidate loop of `compare_and_switch` (`api/switch.rs`): after the RAM rank and the FR58 bound it reads the creators of the candidate's and the active branch's first divergent blocks, verifies the candidate's twin signature once (DEC-157), and drops a held candidate so the next-ranked one is compared; a candidate whose segment carries an approved fact block for its own twin is not held (6.13). A twin conflict is resolved through the deviation machinery (DEC-276..278): the type-5 fact block is validated as a Tier 3 cluster next to the approval-evidence check; a round-opening fact block opens a run like a deviation block, and its approval evidence uses the fact block's own ranked subgroup; supports for it are ordinary `Support` messages, with the twin seed of `(c, s, P, k)` and ring `kind = 1` keyed `(c, s, k)`, `k` carried by the opener (`approval.rs`, DEC-283). The FR72 penalty is the fact block's reset in the vote step plus an `H`-block credit drop, read through the equivocator filter in `BlockEntry` (§6.2, DEC-280); nothing is excluded from creation or from `A`. The producer side — intake detection, the fact-block builder, `approval_step` for twin runs and the grace retries — is Stories 8.3, 8.4 and 8.5; the FR40 disputed flag is 10.1.
-| `emit_scratch.rs` | (FR45/FR27 emit source) | `EmitScratch { block_buffer: [u8; MAX_BLOCK_SIZE] }` (~2 KB) |
+| `emit_scratch.rs` | (FR45/FR27 emit source) | doc stub; `EmitScratch` (§6.6) is not built and stays only if Story 8.3 chooses it as the created block's source (DEC-406) |
 
 As built (Story 6.0), the Tier 2 + Tier 3 per-block step and the Ready forward-extension driver are `Blockchain` methods over private fields, like the FR3 spine (§8 scenario 6); since Story 6.18 they live in the `api` child modules `api/step.rs` and `api/forward.rs`. One step, `validate_and_derive_block` = `derive_block` (the fallible half, which inverts its own applied effects on `Err`) + `commit_block` (the atomic vote-engine `apply_block`, then the infallible commit tail), serves the FR3 pass, Ready intake and `process_genesis`. A `Projection` context (`complete`, `roster_bounded`, `saw_balance_block`) carries the FR3 pass-local flags; Ready and genesis pass the complete context, and nothing is persisted. `staged_validation.rs` keeps the Tier 1 checks. `node_info.rs` carries the per-effect inverses (credit and debit as exact inverses, `clear_node` for a registration, `move_seed_source`), and `chain_heads.rs` the single-entry `refresh_head`.
 
@@ -757,7 +760,7 @@ The builder reads the creator order and votes at `p − 1` and the late values a
 
 Story 6.7 generalizes the rewind for the validator (DEC-258): the run's creator is a parameter, the engine may stand at any tip of the walked chain with the mode stated by the caller (the FR3 pass flags none of its blocks), and the result is tri-state (done / refused / restore failed), so a failed restore surfaces to the root, which re-enters Collecting after its step, never from inside the shared step or a switch: the step sets a `reentry_due: bool` field (1 B), and `receive_block` re-enters Collecting at its end; the builder escalates it itself, as today. The active-set correction at `p − 1` is measured from the counter's actual tail, which on the FR23 walk stays at the physical tail, and the FR3 pass builds the counter over the window at `p − 1` instead (DEC-262). The approval evidence check runs in its own frame after the cheap checks (DEC-263). A second new `Blockchain` field is `active_open_run: u32` (4 B), the active chain's open deviation sequence (`u32::MAX` none), kept at event time from the applied or undone block's own bytes with an exact rule-derived inverse (DEC-261); the signatures-accepted mark reuses `BlockEntry` bit 6 (§6.2).
 
-### 6.6 `EmitScratch` — outcome view source
+### 6.6 `EmitScratch` — outcome view source (not built; Story 8.3 decides, DEC-406)
 
 ```rust
 pub(crate) struct EmitScratch {
@@ -766,23 +769,24 @@ pub(crate) struct EmitScratch {
 }
 ```
 
-Outcome enum variants (`CreatedBlock`, `AcceptedAndSendBlock`, FR27 approval evidence) borrow `BlockView<'_>` from this buffer → outcome size ~16 B, not 2 KB owned. Transaction outcomes borrow from the mempool compact buffer (no separate `emit_tx_buffer`).
+The original sketch: outcome variants borrow `BlockView<'_>` from this buffer → outcome size ~16 B, not 2 KB owned. As built, no outcome borrows: `build_evidence_block` returns an owned `Block`, and the FR13 addendum carries a hash resolved through a read-only accessor (DEC-316). A created block is a `TickOutcome` only (DEC-406); Story 8.3 settles its payload — an owned `Block` (the enum grows to `MAX_BLOCK_SIZE`) or a reference to the stored block (written before broadcast, DEC-019) read through an accessor — with a node footprint measurement. A borrowed view would hold `&mut self` across the node runtime's send, the reason DEC-316 rejected one.
 
-### 6.7 `SchedulerState` — 5 conditional deadlines
+### 6.7 `SchedulerState` — the FR46 deadlines (sketch; fields settled by Stories 8.4 / 8.5)
 
 ```rust
 pub(crate) struct SchedulerState {
-    next_block_creation_deadline_ms:    Option<u64>,  // FR45 (b) — network-wide-consistent
-    next_grace_period_expiry_ms:        Option<u64>,  // FR47 — network-wide-consistent
+    next_block_creation_deadline_ms:    Option<u64>,  // FR45 (b) — local (DEC-407)
+    next_grace_period_expiry_ms:        Option<u64>,  // FR47 — local: t_exp + window + (k − 1) · step (DEC-186, DEC-203, DEC-407)
     next_parent_recovery_tick_ms:       Option<u64>,  // FR19/FR46 — local
     next_replenishment_tick_ms:         Option<u64>,  // FR43/FR46 — local
     next_replay_insertion_ms:           Option<u64>,  // FR29/FR46 — local, deviation branch (DEC-243, Story 8.4)
-    last_parent_request_emit_timestamp: u64,
+    next_pacing_release_ms:             Option<u64>,  // FR9/FR46 — local, a held block's release (DEC-410)
+    last_parent_request_emit_timestamp: u64,          // built as a `Blockchain` field (Story 4.4)
+    // + the grace origin's event times (t_accept, t_first, t_fill) and the expiry count k (DEC-407)
 }
-// ~88 B
 ```
 
-**Critical invariant:** `next_block_creation_deadline_ms` and `next_grace_period_expiry_ms` are **computed identically on all nodes** from chain-config-derived params + previous block arrival timestamp — both deadlines are typically `Some` simultaneously on every node in Ready phase. Trigger action differs by local role (creator vs. fallback eligibility), but deadline state is network-wide-consistent. The other three deadlines are local-state-dependent. The FR29 replay-insertion deadline is the last emission time on the proposer's deviation branch plus the insertion delay; it is FR46's fifth deadline, owned by Story 8.4, not accumulator state (DEC-243).
+**Every deadline is local (DEC-407, replacing the earlier "network-wide-consistent" invariant).** Nodes share no clock epoch (§1.5), so no deadline can be computed identically on all nodes. The grace origin is DEC-186's `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, where `t_accept`, `t_first` and `t_fill` are recorded by the scheduler when each event happens — no per-block field; grace admission gates only local creation and support, never validity (DEC-183, I-10). What ends or restarts the schedule for a position is open (O-050, Story 8.5). FR46 tracks six behaviours: the five above plus the FR9 pacing release (DEC-410); twin retries use the grace deadline anchored at the fact block's acceptance (DEC-282). The FR29 replay-insertion deadline is the last emission time on the proposer's deviation branch plus the insertion delay; it is FR46's fifth deadline, owned by Story 8.4, not accumulator state (DEC-243).
 
 ### 6.8 Mempool internals (recap)
 
@@ -891,7 +895,7 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after
 |---|---|---:|---|
 | (1) `receive_block` hash-already-known | api → intake → blocks.find_by_hash | ~250 B | Tier 1 fast-path |
 | (2) `receive_block` Tier 3 validation | api → intake → `tier1_admit` → `judge_head_extension` → `derive_block` → UTXO resolver (`storage.read_block_into`) | measured 11.5 KB worst case (via the FR3 pass); was ~1.5 KB estimated | local view refs. As built (Story 6.0) the step lives in `api/step.rs` (§4.2; Story 6.18). The UTXO resolver and the continuation's stored-child step each hold their block-sized buffer in their own frame, and the creator-signature check holds only the payload hash and the 90-byte FR70 preimage (DEC-136, DEC-272); the stored-child frame is gone before any deletion or tail advance, so it never shares the stack with the 2.4 KB delete-set buffer. |
-| (3) **FR45 block creation** | on_tick → creator.try_create_block → BlockBuilder (~2 KB) → bc.crypto.sign → emit_scratch | **~4 KB** | BlockBuilder is the hot spot |
+| (3) **FR45 block creation** | on_tick → the FR45 assembly (`api/` child) → BlockBuilder (~2 KB) → `build_signed` → `TickOutcome` (DEC-406) | **~4 KB** | BlockBuilder is the hot spot |
 | (4) FR23 chain-switch backward walk | `receive_block` → `switch_toward` → `undo_active_head` → `balance_owners` / `previous_seed_sources` / `undo_committed_block` (each its own 2 KB read frame, never nested) | within `receive_block`'s measured 12.0 KB (Story 6.3: +344 B, almost all of it DEC-205's re-entry) | never nested with each other; the pre-pass's read frame nests with the signature preimage frame, as the head extension's does (DEC-136) |
 | (5) FR23 forward walk peak | `switch_toward` → `apply_stored_child` (2 KB read) → `judge_head_extension` → `derive_block` → preimage / `utxo_output_of` frames | the head-extension path's depth; `receive_block` measured 12.0 KB, worst case `process_genesis` 19.2 KB (Story 6.3); 25.1 KB with k256 (Story 6.16) of the 32 KB Core 1 stack | Story 7.4's mempool hooks leave the node peak unchanged (29 600 / 46 256 / 57 928 B): the step (1) re-add runs inside `undo_committed_block`'s frame, `remove_where` inside `commit_block`'s, and the verified-entry skip adds one SHA-256 per transaction (`signatures_known_valid`); the switch walk is not on the node's deepest measured path |
 | (6) FR59 restart | api.initialize_from_storage → rebuild scan → run_processing_pass loop | ~3 KB | same iter pattern as FR23. As built (Story 5.10) the spine lives in the `api` module (since Story 6.18 `api/restart.rs` and `api/acquisition.rs`), not in `lifecycle.rs`/`reconciliation.rs`: it drives `run_processing_pass` / `recover_from_failed_pass`, which are `Blockchain` methods over private fields, so reaching them from a sibling module would mean widening the field surface for no gain. One caller-owned read buffer per scan, reused across slots (`read_block_into`, DEC-136). |
@@ -930,7 +934,7 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after
 - **FR9 Tier 1/2/3** → `staged_validation.rs` with crypto handle through `bc.crypto.verify`
 - **FR19 chain_heads** → `chain_heads.rs` + `scheduler.next_parent_recovery_tick_ms`
 - **FR23 chain-switch** → `Blockchain::switch_toward` in `api/switch.rs` (backward + forward walk; DEC-153, DEC-171), its admission rule in `reconciliation::switch_admitted`
-- **FR45 block creation** → `creator.try_create_block` (`bc.crypto.sign` inside blockchain)
+- **FR45 block creation** → the FR45 assembly in an `api/` child, reached from `on_tick` only (DEC-406; the signature through `BlockBuilder::build_signed` inside blockchain)
 - **FR50 balance replay coverage** → `node_info.seed_source_idx` per-node SoA projection
 - **FR62 simulator compat** → no_std + no_alloc + sync core (see §10)
 - **FR65 no_std public API** → entire crate stack is `#![no_std]`
@@ -1110,7 +1114,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
 | 11 | NodeInfo SoA layout | Saves ~4 KB padding vs. AoS; consistent with vote crate |
 | 12 | Lifecycle phase as 1-byte field directly on Blockchain | No separate LifecycleState struct (single field doesn't justify it) |
 | 13 | SchedulerState conditional deadlines as `Option<u64>` (four; the FR29 replay insertion is the fifth since DEC-243) | FR46 explicit "not scheduled" states; `filter_map(min)` for NextCall |
-| 14 | Block-creation + grace-period deadlines network-wide-consistent | Critical consensus invariant; both `Some` on every node, role-differentiated triggers |
+| 14 | Block-creation + grace-period deadlines network-wide-consistent | *Superseded by DEC-407 (2026-12-01):* every deadline is local; the grace origin is DEC-186's local `t_exp`, and grace admission never affects validity (DEC-183) |
 | 15 | `moonblokz-configuration` (+ `moonblokz-vm`) as separate crates | FR56 mini-VM capability doesn't belong in core blockchain; designed in the [Configuration Module Specification](./moonblokz-configuration-specification.md) |
 | 16 | Chain-lib hosting task gets the Core 1 stack, sized per scheme: 32 KiB Schnorr (was 6 KB, then 24 KB), 57 KiB `bls-min-sig` (49 KiB until Story 6.7), 70 KiB `bls-min-pk`; since Story 12.1 it runs on Core 0's main stack, gated at 1.25 × the node-ELF peak (DEC-289) | §8 measured peaks: `process_genesis`, with `bls-min-sig` the FR3 pass since Story 6.7 (DEC-137, DEC-254, DEC-263) |
 | 17 | Feature-gated introspection getters (`#[cfg(feature = "introspection")]`) | FR65 production binary minimal; simulator/CLI enable for observability |
