@@ -209,7 +209,7 @@ This document explains:
 - the full FR1–FR72 functional requirement catalog covering chain lifecycle, block and transaction intake, branching, mempool, queries, block creation, `snake_chain` and tail preservation, genesis and bootstrap, external input contracts, storage and retention policy, lifecycle and recovery, module boundary, simulation and observability, and initialization parameters,
 - and the NFR1–NFR26 catalog covering performance, reliability, security and integrity, capacity and resource bounds, integration, and observability and testability.
 
-Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, implementation, or ADR — cites an FR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as exact evidence of invalidity of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, implementation, or ADR — cites an FR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as evidence of a knowledge-base inconsistency.
 
 For FR/NFR lookups, start with its companion navigation index, [MoonBlokz Blockchain PRD — FR/NFR Navigation Index](./moonblokz-blockchain-prd-fr-index.md): per-FR titles with a one-to-three-sentence digest of each requirement's normative core, grouped by section, the NFR1–NFR26 catalog by category, and a recipe for reading a single requirement without loading the whole PRD. The index is a non-authoritative navigation aid; this PRD remains authoritative.
 
@@ -232,7 +232,7 @@ This document explains:
 - the BLS deployment-tuning levers and the measured RP2040 profiles per scheme, with the per-scheme blockchain stack (Core 1 until Story 12.1, Core 0's main stack since; DEC-137, DEC-254, DEC-289),
 - the consolidated 22-row decisions log, the risks list, and the implementation roadmap.
 
-Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, or implementation — describes a blockchain data structure, module boundary, public API method, RAM/stack budget, const-generic value, crate dependency edge, or initialization parameter. Divergence from the Architecture Decision Document must be treated as exact evidence of invalidity of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, or implementation — describes a blockchain data structure, module boundary, public API method, RAM/stack budget, const-generic value, crate dependency edge, or initialization parameter. Divergence from the Architecture Decision Document must be treated as evidence of a knowledge-base inconsistency.
 
 ### 6. [MoonBlokz Blockchain Algorithm Model](./moonblokz-blockchain-algorythm.md)
 
@@ -493,7 +493,7 @@ This document explains:
 - the full FR1–FR54 functional requirement catalog covering storage lifecycle, control-plane management, indexed persistence and retrieval, integrity and error semantics, chain integration, backend abstraction, blockchain-types boundary, developer distribution, and documentation,
 - and the NFR1–NFR20 catalog covering performance, security, reliability, integration, and implementation simplicity.
 
-Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, implementation, or architecture — cites an FR or NFR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as exact evidence of invalidity of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, implementation, or architecture — cites an FR or NFR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as evidence of a knowledge-base inconsistency.
 
 For FR/NFR lookups, start with its companion navigation index, [MoonBlokz Storage PRD — FR/NFR Navigation Index](./moonblokz-storage-prd-fr-index.md): per-FR and per-NFR titles grouped by section, and a recipe for reading a single requirement without loading the whole PRD. The index is a non-authoritative navigation aid; this PRD remains authoritative.
 
@@ -511,7 +511,7 @@ This document explains:
 - the architecture validation results, gap analysis, and implementation handoff guidance,
 - and the data structure contract appendix covering canonical block layout, RP2040 placement contract, serialization and hashing contracts, and backend conformance data requirements.
 
-Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, or implementation — describes a crate boundary, backend isolation rule, feature gating model, public API surface, naming convention, or block/storage data-structure contract. Divergence from the Architecture Decision Document must be treated as exact evidence of invalidity of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, or implementation — describes a crate boundary, backend isolation rule, feature gating model, public API surface, naming convention, or block/storage data-structure contract. Divergence from the Architecture Decision Document must be treated as evidence of a knowledge-base inconsistency.
 
 The document was originally authored on 2026-02-25 and was reconciled on 2026-06-18 with the current `moonblokz-storage` and `moonblokz-chain-types` codebases. The reconciliation updated the FR-count framing to FR1–FR54, the RP2040 slot geometry to the shipped per-slot hash layout, and the Project Structure section to the actual repository file set.
 
