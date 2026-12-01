@@ -94,7 +94,7 @@ The concept does not change MVP requirements and does not commit to parameter ra
 The MVP treats processing as a transient reconstruct-and-validate pass: a single forward pass, not resumable across restarts (BC-FR3 / BC-FR59), that falls back to Collecting under FR5 atomic recovery on any contradiction. The post-MVP concept promotes processing to a first-class operating state that continues to ingest blocks while reconstruction runs. It leaves these questions open:
 
 1. whether the reconstruction pass stays atomic-and-non-resumable while only intake runs alongside it, or processing itself becomes resumable (reconciling BC-FR3 / BC-FR59),
-2. which state FR5 atomic recovery rolls back on failure, and which concurrently-ingested blocks survive into the fallback collecting round,
+2. which state FR5 atomic recovery rolls back on failure, and which concurrently-ingested blocks survive into the fallback Collecting round,
 3. whether an in-flight pass completes against its pinned candidate or is re-targeted when a stronger candidate arrives mid-pass, and how either choice preserves replay determinism,
 4. how bounded-storage capacity pressure is shared between concurrent intake and the reconstruction working set,
 5. how the authoritative FR1–FR5 two-phase-plus-transition lifecycle contract and its restatements are updated to a three-state model,

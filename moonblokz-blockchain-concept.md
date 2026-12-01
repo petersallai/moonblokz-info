@@ -402,7 +402,7 @@ The MoonBlokz block-tree is therefore not a full immutable historical forest. It
 
 ## Immutable but Late-Validated Chain Configuration
 
-Chain configuration is immutable for the lifetime of the chain, yet committed in stages. Its node #0 signature is checked at intake. In Collecting phase the first acceptable configuration is loaded only tentatively, and checks derived from it cannot yet invalidate blocks. At the processing→ready transition it is durably locked once, after which any differing chain-config block is silently discarded ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR7, FR8, FR9, FR17; [Configuration Module Specification](./moonblokz-configuration-specification.md) §8).
+Chain configuration is immutable for the lifetime of the chain, yet committed in stages. Its node #0 signature is checked at intake. In Collecting phase the first acceptable configuration is loaded only tentatively, and checks derived from it cannot yet invalidate blocks. At the Processing→Ready transition it is durably locked once, after which any differing chain-config block is silently discarded ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR7, FR8, FR9, FR17; [Configuration Module Specification](./moonblokz-configuration-specification.md) §8).
 
 This is another example of MoonBlokz favoring staged reconstruction over instant complete understanding.
 
@@ -444,7 +444,7 @@ The proposed mechanism works, at a conceptual level only, as follows:
 3. **Subgroup determination.** The node forms a **recovery subgroup** of `m` known active-chain nodes (where `m` is a chain-config parameter). Subgroup membership is derived from a deterministic ordering whose seed combines the local node’s private PRNG state (initialized from the node’s private key) with the anchor’s sequence. This pattern echoes the approval-subgroup approach of ADR-015 but uses a private rather than a public seed: the recovery subgroup is the requester’s own private querying decision rather than a globally verifiable consensus selection, so external verifiability of the choice is traded for external unpredictability of who will be queried.
 4. **Authentication request.** The node emits a recovery-request message carrying the anchor’s sequence, its hash, and the subgroup member identifiers. The message propagates through the radio layer’s existing relay pipeline like any other blockchain message.
 5. **Confirmation response.** A subgroup member that receives the request checks whether the requested `(sequence, hash)` matches a block in its own active chain. If it does, the member emits a confirmation message signed over the `(sequence, hash)` value.
-6. **Majority-confirmation outcome.** When the requesting node has collected confirmation messages from at least `50 % + 1` of the subgroup, it deletes its stored blocks, saves the recovery anchor as the only retained block, and transitions back into Collecting phase. The ordinary collecting → processing → ready lifecycle then re-establishes operational state against the anchor.
+6. **Majority-confirmation outcome.** When the requesting node has collected confirmation messages from at least `50 % + 1` of the subgroup, it deletes its stored blocks, saves the recovery anchor as the only retained block, and transitions back into Collecting phase. The ordinary Collecting → Processing → Ready lifecycle then re-establishes operational state against the anchor.
 7. **Retry on insufficient confirmations.** If insufficient confirmations are received, the watcher waits until another `n` consecutive too-new blocks have been observed and retries against the newly-arrived anchor sequence, which yields a fresh subgroup through the changed PRNG-plus-sequence seed.
 
 ### Fit with existing structural decisions
@@ -454,7 +454,7 @@ The concept aligns with several decisions that are already part of the MVP model
 - The `ready → collecting → processing → ready` re-entry path uses the lifecycle already specified by the chain lifecycle and recovery requirements; no new lifecycle state is introduced.
 - The subgroup-based authentication pattern reuses the conceptual approach of the approval-subgroup mechanism (ADR-015).
 - The trust-from-known-participants idea is consistent with how accumulated-vote-based creator selection and approval evidence already work.
-- “The recovered chain must still be the same chain” follows naturally from the set-once chain-configuration lock: a recovery anchor whose chain belongs to a different chain-config will fail the durable-lock match check during the subsequent processing → ready transition, which is the correct behavior under the existing “no cross-chain merging” boundary.
+- “The recovered chain must still be the same chain” follows naturally from the set-once chain-configuration lock: a recovery anchor whose chain belongs to a different chain-config will fail the durable-lock match check during the subsequent Processing → Ready transition, which is the correct behavior under the existing “no cross-chain merging” boundary.
 
 ### Open questions for the post-MVP design
 
@@ -480,7 +480,7 @@ This section captures only the conceptual idea and the open questions. It is not
 
 This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the Collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in Processing are preserved but are not claimed finally valid.
 
-On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the collecting and ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
+On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the collecting and Ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
 
 The concept here is intentionally pre-design: it captures the operating idea and the questions a post-MVP requirement and architecture pass must answer. It does not change any MVP-scope requirement.
 
@@ -490,7 +490,7 @@ The proposed mechanism keeps the reconstruct-and-validate work running against a
 
 - incoming blocks are parsed, stored, and connected to known ancestry during processing, exactly as the existing [staged validation](#staged-validation) model already allows, instead of being merely held pending completion of the pass;
 - the reconstruction pass targets a specific candidate chain captured when processing begins, so that its forward traversal remains well-defined even as new blocks arrive;
-- when the pass completes successfully the node promotes to Ready; when it fails it falls back to Collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next collecting round rather than being discarded with the failed working set.
+- when the pass completes successfully the node promotes to Ready; when it fails it falls back to Collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next Collecting round rather than being discarded with the failed working set.
 
 ### Fit with existing structural decisions
 
@@ -498,14 +498,14 @@ The concept aligns with several ideas already part of the MVP model:
 
 - Staged validation ([Staged Validation](#staged-validation)) already separates parse/store/connect from full semantic validation, so concurrent intake during processing reuses an existing conceptual seam rather than introducing a new one.
 - The two operational phases and the processing transition are already named states in the lifecycle; the concept promotes the transition to a peer state without inventing a new vocabulary.
-- Active-chain-centered query semantics (ADR-008) still define what the node may answer; a processing node continues to have no promoted ready active chain until the pass completes.
+- Active-chain-centered query semantics (ADR-008) still define what the node may answer; a processing node continues to have no promoted Ready active chain until the pass completes.
 
 ### Open questions for the post-MVP design
 
 The concept introduces tensions that a post-MVP requirement and ADR pass must resolve; they are tracked as OG-007 in the [Open Gaps Register](./moonblokz-open-gaps-register.md). They are deliberately left open here:
 
 1. **Non-resumability contract.** The current pass is a single forward pass that is not resumable across restarts (FR3 / FR59). A concurrent-ingestion Processing phase must decide whether the reconstruction pass stays atomic-and-non-resumable while only intake runs alongside it, or whether processing itself becomes interruptible and must define resume semantics. This directly affects FR3 / FR59 and must be reconciled with them.
-2. **Atomic-recovery scope on failure.** FR5 atomic recovery today discards the forward-traversal working set in full on any contradiction. The design must define precisely which state is rolled back and which concurrently-ingested blocks survive into the fallback collecting round, so that recovery stays atomic without throwing away independently-valid intake.
+2. **Atomic-recovery scope on failure.** FR5 atomic recovery today discards the forward-traversal working set in full on any contradiction. The design must define precisely which state is rolled back and which concurrently-ingested blocks survive into the fallback Collecting round, so that recovery stays atomic without throwing away independently-valid intake.
 3. **Candidate stability vs. re-targeting.** Blocks arriving during processing may extend or reveal a stronger candidate branch than the one the pass is reconstructing. The design must decide whether the in-flight pass completes against its pinned candidate and re-evaluates afterward, or whether it is abandoned and re-targeted mid-pass, and how either choice preserves replay determinism.
 4. **Bounded-storage interaction.** Concurrent intake competes with the reconstruction working set for bounded storage and RAM. The design must define how capacity-pressure eviction (and the reconstruction working set’s own footprint) behave while both proceed, so that intake during processing cannot starve or corrupt the pass.
 5. **Lifecycle-model reconciliation.** Promoting processing to a first-class state changes the “two phases joined by a processing transition” model — stated in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 and echoed across the concept and algorithm documents — into a three-state model. The post-MVP wording must update the authoritative lifecycle contract and reconcile every restatement of the two-phase framing in the same change.

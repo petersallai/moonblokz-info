@@ -342,7 +342,7 @@ impl<'a> ActiveConfig<'a> {
 }
 ```
 
-`active_configuration()` returns `None` while no configuration is loaded, and a handle once one is — tentatively per FR8 during Collecting phase, or durably per FR54 at genesis and per FR8 at the ready transition. A caller that gets `None` cannot proceed with any configuration-derived work; the blockchain treats that as the signal that the corresponding staged-validation step (FR9) cannot yet be performed, and does not advance the affected block beyond the latest stage that needs no configuration-derived parameter.
+`active_configuration()` returns `None` while no configuration is loaded, and a handle once one is — tentatively per FR8 during Collecting phase, or durably per FR54 at genesis and per FR8 at the Ready transition. A caller that gets `None` cannot proceed with any configuration-derived work; the blockchain treats that as the signal that the corresponding staged-validation step (FR9) cannot yet be performed, and does not advance the affected block beyond the latest stage that needs no configuration-derived parameter.
 
 The handle **borrows** the module. That makes FR56's no-caching rule structural rather than a documented request: the handle cannot outlive the invocation that acquired it, and it cannot be held across any mutation of the configuration state. Accessors are called at the moment a value is needed and their results are not retained.
 
@@ -730,7 +730,7 @@ That reasoning is specific to configuration content and does not generalize. Any
 The module holds at most one configuration content at a time, in one of three states: **absent** (no configuration; `active_configuration()` returns `None`), **tentative**, or **durable**.
 
 - **Tentative load** — during Collecting phase, the first chain-config block whose FR7 content-signature verifies and whose content passes acceptance is loaded tentatively, so configuration-derived parameters become available for staged validation (FR8).
-- **Durable promotion** — at the processing→ready transition, once the candidate active-chain segment's chain-config content has been verified byte-identical to the tentative content, the configuration is committed once and locked for the lifetime of the chain (FR8). At genesis the durable lock is established directly (FR54).
+- **Durable promotion** — at the Processing→Ready transition, once the candidate active-chain segment's chain-config content has been verified byte-identical to the tentative content, the configuration is committed once and locked for the lifetime of the chain (FR8). At genesis the durable lock is established directly (FR54).
 - **Discard** — the tentative content is dropped on the FR8 mismatch path, and the module returns to absent before adopting a new tentative.
 
 A second durable promotion is refused, not silently re-applied.
@@ -739,7 +739,7 @@ A second durable promotion is refused, not silently re-applied.
 
 ### 8.2 Who calls storage
 
-The **blockchain** owns the storage handle and performs every storage call; the configuration module is a pure state machine over content bytes and has no storage dependency. This keeps the timing of the durable commit where the decision that triggers it lives — the FR8 ready transition — and avoids two owners of one `&mut` storage handle in a no-alloc, single-threaded design.
+The **blockchain** owns the storage handle and performs every storage call; the configuration module is a pure state machine over content bytes and has no storage dependency. This keeps the timing of the durable commit where the decision that triggers it lives — the FR8 Ready transition — and avoids two owners of one `&mut` storage handle in a no-alloc, single-threaded design.
 
 Concretely: the blockchain calls `StorageTrait::set_chain_configuration` at the durable commit, and `StorageTrait::load_control_data` at startup, passing the chain-config block **payload** — the content region plus its FR7 content signature — to the configuration module in both directions. The payload rather than the content alone, so the module derives the content boundary from the same envelope walk the Tier 1 check already performed, instead of a second content-only walker; the module's content reads then return the content region, which is what FR8 compares and FR17 keys on.
 
@@ -761,7 +761,7 @@ At startup the blockchain reads the control plane and, if a durable chain-config
 
 Three failure paths need defined behaviour. The common principle across all three: **the module never destroys a durable configuration, and never enters an apparently working state on an incomplete or unverified one.**
 
-**Durable commit returns a storage error.** The ready transition does not complete; the configuration stays tentative and the next FR3 pass retries. A partially completed commit is worse than a delayed Ready phase. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
+**Durable commit returns a storage error.** The Ready transition does not complete; the configuration stays tentative and the next FR3 pass retries. A partially completed commit is worse than a delayed Ready phase. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
 
 Within this branch, an `AlreadySet` result is distinguished: storage reports a configuration while local state does not. If the stored content is **byte-identical** to ours, this is an idempotent success — a previous commit landed and the process was interrupted before the local lock was recorded. If it **differs**, it is a hard inconsistency and is handled like the third branch below.
 
