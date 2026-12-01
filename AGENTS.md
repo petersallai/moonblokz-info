@@ -28,7 +28,7 @@ Do not add low-information meta sections such as `Technical Writer View`, “how
 
 ## Modification Rules
 
-If any inconsistency, illogical addition, or non-implementable solution is identified during any modification, the issue must be flagged immediately and clarified with the user. The problem must be identified explicitly, and the resolution decision must be left to the user.
+If any inconsistency, illogical addition, or non-implementable solution is identified during any modification, the issue must be flagged immediately and clarified with the Project Lead. The problem must be identified explicitly, and the resolution decision must be left to the Project Lead.
 
 ## Proactive Conformance Cleanup
 
@@ -77,6 +77,16 @@ When adding to or modifying the knowledge base, review the glossary as part of t
 - if the change affects a term already in the glossary — a new sense to disambiguate, a changed meaning, or a moved or renamed authoritative definition site — update that entry in the same change.
 
 This review only adds or revises entries that satisfy those criteria; a term that remains unambiguous within a single subsystem still does not belong in the glossary.
+
+## Notation and Identifiers
+
+The knowledge base uses one word per concept and few symbols (DEC-399):
+
+- The fixed symbols `W`, `H`, `S_head`, `S_tail`, `D` and `a` are used bare and only in their meaning; the mechanism letters come from the legend. Both are defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md#notation) Notation section, which the glossary links. Any other letter is introduced in the sentence that uses it.
+- A new shared symbol, or a new meaning for an existing one, needs a legend entry in the PRD and a row in the glossary's Notation table in the same change; a symbol never takes a second meaning.
+- The canonical word for a concept is the one in the glossary's [Preferred terms](./moonblokz-glossary.md#preferred-terms); a retired word, letter or code appears only in the glossary (its Preferred terms and former-name notes) and in the Decision Register row that retired it.
+- Decisions are cited by their `DEC-` number. Story-internal labels (a story's numbered decisions, review decisions, epic reconciliation items, acceptance criteria) appear only in the Decision Register's Recorded in column, as pointers into the story files.
+- `terminology-check.py` at the workspace root reports the retired forms its rules cover; it reports nothing after a knowledge-base change, and a newly retired form gets a rule in the same change.
 
 ## Related Documents Sections
 

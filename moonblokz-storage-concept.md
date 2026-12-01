@@ -139,7 +139,7 @@ Conceptually, this means MoonBlokz storage currently treats the following as **i
 
 It treats the following as **out of scope** for the storage crate itself:
 
-- chain pruning policy,
+- chain eviction policy,
 - retention strategy,
 - block selection policy,
 - chain reconstruction policy,

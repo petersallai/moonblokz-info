@@ -127,8 +127,8 @@ Conceptually, that means aggregated approval evidence is intentionally bounded. 
 
 The **practical ceiling** for how many supporters can be carried inside one approval evidence block is backend-dependent, because `AGGREGATED_SIGNATURE_VARIABLE_SIZE` differs between backends. With a roughly 2 KB block-size budget, minus headers and a 4-byte node-id per signer, the backend-specific capacity currently works out as:
 
-- Schnorr: `VARIABLE_SIZE = 32` bytes per signer → approximately 50 supporters per evidence block.
-- BLS: `VARIABLE_SIZE = 0` bytes per signer → approximately 450 supporters per evidence block.
+- Schnorr: `VARIABLE_SIZE = 32` bytes per signer → approximately 50 supporters per approval evidence block.
+- BLS: `VARIABLE_SIZE = 0` bytes per signer → approximately 450 supporters per approval evidence block.
 
 The global `MAX_AGGREGATED_SIGNATURES = 50` therefore matches the Schnorr capacity today but is a conservative cap for BLS. Any chain-config validator that enforces `required_support ≤ MAX_AGGREGATED_SIGNATURES` must treat the effective ceiling as a backend-calibrated value rather than as a single fixed number across all deployments.
 
@@ -233,7 +233,7 @@ The library uses fixed limits and fixed-size serialization conventions.
 Most importantly:
 
 - `MAX_AGGREGATED_SIGNATURES = 50` as the current global compile-time cap,
-- with a backend-dependent practical ceiling (see "Bounded aggregation" above): approximately 50 supporters per evidence block for Schnorr, approximately 450 for BLS, determined by each backend's `AGGREGATED_SIGNATURE_VARIABLE_SIZE` together with the per-signer node-id overhead and the available block payload budget.
+- with a backend-dependent practical ceiling (see "Bounded aggregation" above): approximately 50 supporters per approval evidence block for Schnorr, approximately 450 for BLS, determined by each backend's `AGGREGATED_SIGNATURE_VARIABLE_SIZE` together with the per-signer node-id overhead and the available block payload budget.
 
 Conceptually, this means the crypto subsystem is designed for predictable upper bounds in memory and payload handling, while still allowing a BLS-using deployment to carry substantially more supporters per approval evidence block if the global cap is later raised.
 

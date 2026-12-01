@@ -217,7 +217,7 @@ Important project-level implications from the blockchain documents include:
 
 - startup and recovery are first-class states,
 - dominant-chain acquisition is a practical objective before full reconstruction,
-- branch switching and replay are normal protocol work,
+- chain switching and replay are normal protocol work,
 - and chain compactness is tied directly to radio and storage feasibility.
 
 The storage subsystem supports blockchain persistence, but it does **not** own blockchain policy. Retention rules, active-state replay, and branch semantics belong above the storage contract.

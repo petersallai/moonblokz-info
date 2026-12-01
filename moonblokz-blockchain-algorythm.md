@@ -31,9 +31,9 @@ This file captures the algorithmic structure explicitly described or directly im
 - essential-state replay at the chain tail,
 - UTXO carry-forward with custodian-fee reduction,
 - node registration and bootstrap rules,
-- lifecycle transitions between collecting, reconstruction, and ready operation,
+- lifecycle transitions between Collecting, reconstruction, and Ready operation,
 - startup dominant-chain acquisition,
-- storage-pressure branch pruning,
+- storage-pressure side-branch eviction,
 - block status progression,
 - active-chain switching and recomputation obligations,
 - block, transaction, balance, and payload structures,
@@ -65,7 +65,7 @@ The algorithm therefore has to solve five related problems:
 
 The combined blockchain behavior is best understood as a staged runtime lifecycle rather than one uniform mode. The canonical conceptual definition of these phases belongs in [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md); this algorithm document uses the same terminology and focuses on the operational consequences of those phases.
 
-Across the blockchain knowledge-base set, the two operating phases are **collecting** and **ready**, joined by a single validating **processing transition** (the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1 "processing transition"). Processing is a transient reconstruct-and-validate pass, not a resting phase: it promotes a candidate chain to the ready phase only if every validation passes, and on failure the node falls back to the collecting phase under FR5 atomic recovery.
+Across the blockchain knowledge-base set, the two operating phases are **collecting** and **ready**, joined by a single validating **processing transition** (the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1 "processing transition"). Processing is a transient reconstruct-and-validate pass, not a resting phase: it promotes a candidate chain to the Ready phase only if every validation passes, and on failure the node falls back to the Collecting phase under FR5 atomic recovery.
 
 ## Blockchain Boundary at Algorithm Level
 
@@ -102,7 +102,7 @@ Typical responsibilities include:
 
 ### Processing transition
 
-This is a transient transition rather than a resting phase: the node has identified a candidate chain of sufficient length and now reconstructs the usable state that chain implies before it can operate. It runs as a single forward pass — not resumable across restarts (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59) — with two outcomes: success promotes the node to the ready phase, while any contradiction rejects the candidate and returns the node to the collecting phase under FR5 atomic recovery.
+This is a transient transition rather than a resting phase: the node has identified a candidate chain of sufficient length and now reconstructs the usable state that chain implies before it can operate. It runs as a single forward pass — not resumable across restarts (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59) — with two outcomes: success promotes the node to the Ready phase, while any contradiction rejects the candidate and returns the node to the Collecting phase under FR5 atomic recovery.
 
 Typical responsibilities include:
 
@@ -121,11 +121,11 @@ Typical responsibilities include:
 - tracking side branches,
 - maintaining block status information,
 - recalculating active state on active-chain switches,
-- pruning excess retained history within configured limits.
+- dropping retained history beyond the configured limits.
 
 **Forward extension of the active head** (FR9, FR16, FR48). A block whose parent is the active head is judged before it is stored: the FR48 window gate when the extension would take the chain past `W`, then the per-block step against the derived state. A valid block is stored, goes Stored → Active directly, becomes the head, and advances the tail when the gate says so. An invalid one is not stored (Invalid-evidence). A local failure, such as a storage read error, stores it as Stored for a later retry. After every Ready admission the node then extends over the already-stored children of the head — orphans whose parent was just promoted, and retries — choosing among siblings by the FR21 rank at the child level — the child's value, then the larger block, then the lowest hash (Story 6.1, without the creator criterion since Story 6.2; the lowest hash alone before 6.1); a failing child is deleted with its descendants, and the node stays Ready.
 
-The per-block step is the one the processing pass and node #0's genesis use. In Ready it runs in the complete context: by FR50 coverage every registered node has a seed source in the window, so an unseeded creator, initializer or balance-block entry is invalid. Every effect of the step is invertible, so a failure inverts what the block already applied and leaves the derived state unchanged. Build state: [operating model](./moonblokz-blockchain-operating-model.md) §7.2.
+The per-block step is the one the FR3 pass and node #0's genesis use. In Ready it runs in the complete context: by FR50 coverage every registered node has a seed source in the window, so an unseeded creator, initializer or balance-block entry is invalid. Every effect of the step is invertible, so a failure inverts what the block already applied and leaves the derived state unchanged. Build state: [operating model](./moonblokz-blockchain-operating-model.md) §7.2.
 
 ## Block Acceptance Pipeline
 
@@ -175,7 +175,7 @@ The header has ten fields. Signature- and key-sized fields take the build's cryp
    Protocol version number. Part V states the current fixed value is `1`, but the field exists for forward compatibility.
 
 2. **`sequence: u32`**  
-   Sequence number of the block, starting from zero. The original genesis blocks `0` and `1` are identified by their fixed FR54 content, not by sequence value alone. In MVP, the active chain operates strictly within the unsigned 32-bit sequence space: the highest sequence value that may legitimately appear on the active chain is `u32::MAX − 1`, and every block whose declared `sequence == u32::MAX` is rejected at intake as exact evidence of invalidity. Sequence comparisons (`snake_chain`-window membership, `anchor_sequence` bounds, active-chain head/tail relationships, out-of-window detection) therefore use simple unsigned-integer `u32` ordering. Sequence wrap-around handling is a **post-MVP feature** — see "Sequence Wrap-Around" under Failure and Limit Cases below for the post-MVP framing. Source: the MVP no-wrap rule and the post-MVP deferral are normatively pinned by [Blockchain PRD](./moonblokz-blockchain-prd.md) FR53; the original Part III–V articles only note that "sequence numbering can restart if needed after very long time horizons" without specifying the mechanism.
+   Sequence number of the block, starting from zero. The original genesis blocks `0` and `1` are identified by their fixed FR54 content, not by sequence value alone. In MVP, the active chain operates strictly within the unsigned 32-bit sequence space: the highest sequence value that may legitimately appear on the active chain is `u32::MAX − 1`, and every block whose declared `sequence == u32::MAX` is rejected at intake as exact evidence of invalidity. Sequence comparisons (active-chain-window membership, `anchor_sequence` bounds, active-chain head/tail relationships, out-of-window detection) therefore use simple unsigned-integer `u32` ordering. Sequence wrap-around handling is a **post-MVP feature** — see "Sequence Wrap-Around" under Failure and Limit Cases below for the post-MVP framing. Source: the MVP no-wrap rule and the post-MVP deferral are normatively pinned by [Blockchain PRD](./moonblokz-blockchain-prd.md) FR53; the original Part III–V articles only note that "sequence numbering can restart if needed after very long time horizons" without specifying the mechanism.
 
 3. **`creator: u32`**  
    Node identifier of the block creator.
@@ -188,7 +188,7 @@ The header has ten fields. Signature- and key-sized fields take the build's cryp
    - `1` = transaction block
    - `2` = balance block
    - `3` = chain configuration block
-   - `4` = evidence block
+   - `4` = approval evidence block
    - `5` = twin fact block
 
 6. **`consumed_votes: u32`**  
@@ -204,20 +204,20 @@ The header has ten fields. Signature- and key-sized fields take the build's cryp
    Hash of the previous block, covering both header and payload.
 
 10. **`signature: [u8; SIGNATURE_SIZE]`**  
-    Block creator signature over the header bytes before this field followed by `H(payload)` (SHA-256), so a header plus its payload hash verifies it (PRD FR70).
+    Block creator signature over the header bytes before this field followed by `SHA-256(payload)` (SHA-256), so a header plus its payload hash verifies it (PRD FR70).
 
 ### Algorithmic meaning of the block header
 
 The Part V header is not merely descriptive metadata. Several fields directly support earlier algorithms:
 
-- `sequence` supports ordering, active-window tracking, and anchor checks.
-- `mined_amount` and vote-consumption fields preserve value information that could otherwise be lost when historical blocks are pruned.
+- `sequence` supports ordering, active-chain-window tracking, and anchor checks.
+- `mined_amount` and vote-consumption fields preserve value information that could otherwise be lost when historical blocks are dropped.
 - `first_voted_node` and `consumed_votes_from_first_voted_node` make approval deviations auditable.
 - `previous_hash` and `signature` preserve immutable branch linkage.
 
 ### Block size bound
 
-The total block size is bounded by the chain-config `block_size_limit` (ID 3, `u32`). A build accepts only a chain whose `block_size_limit` fits its own block capacity `MAX_BLOCK_SIZE`, the size tier the build selects (2016 B on the reference LoRa build; DEC-220, DEC-227); a block above that capacity is refused locally and is never evidence (DEC-225). This cap is algorithmically important because it constrains:
+The total block size is bounded by the chain-config `block_size_limit` (ID 3, `u32`). A build accepts only a chain whose `block_size_limit` fits its own block capacity `MAX_BLOCK_SIZE`, the size tier the build selects (2016 B on the reference LoRa build; DEC-220, DEC-227); a block above that capacity is refused locally and is never exact evidence of invalidity (DEC-225). This cap is algorithmically important because it constrains:
 
 - how many transactions fit in a block,
 - how many balances can be replayed at once,
@@ -246,7 +246,7 @@ Contains proof that a non-default block was supported by the required majority.
 
 ### Payload type `5`: twin fact block
 
-Records a same-parent equivocation by creator `c` at sequence `s` on parent `P` (FR70, FR71). Little-endian: the other twin's full header, signature included (its creator, sequence and `previous_hash` are `c`, `s` and `hash(P)`) ‖ that twin's payload hash (32 B) ‖ `snapshot: u32` (`c`'s accumulated vote after the block's interest step, before the reset) ‖ `m: u8` ‖ for a round-opening block only, `j: u32` (the round index, its creator's rank at `q − 1`, DEC-283) ‖ `m` member ids `u32`, the round's ranked subgroup. `m = 0` marks a penalty-only block; a block at `q ≤ s + H − 1` opens an approval round and carries its subgroup (DEC-277, DEC-278). 159 / 143 / 191 B penalty-only, 479 / 463 / 511 B for a round at `m = 79` (Schnorr / `bls-min-sig` / `bls-min-pk`).
+Records a same-parent equivocation by creator `c` at sequence `s` on parent `P` (FR70, FR71). Little-endian: the other twin's full header, signature included (its creator, sequence and `previous_hash` are `c`, `s` and `hash(P)`) ‖ that twin's payload hash (32 B) ‖ `snapshot: u32` (`c`'s accumulated vote after the block's interest step, before the reset) ‖ `m: u8` ‖ for a round-opening block only, `k: u32` (the round index, its creator's rank at `f − 1`, DEC-283) ‖ `m` member ids `u32`, the round's ranked subgroup. `m = 0` marks a penalty-only block; a block at `f ≤ s + H − 1` opens an approval round and carries its subgroup (DEC-277, DEC-278). 159 / 143 / 191 B penalty-only, 479 / 463 / 511 B for a round at `m = 79` (Schnorr / `bls-min-sig` / `bls-min-pk`).
 
 ## 3. Transaction Block Structure
 
@@ -274,7 +274,7 @@ Part V currently defines three transaction types:
 
 A transaction block (`payload_type=1`) shall not simultaneously contain at least one registration transaction (`type=2`) and at least one complex transaction (`type=3`, including the zero-input UTXO carry-forward complex transaction used for `snake_chain` maintenance per Algorithm 12). A block whose payload mixes the two kinds is structurally invalid.
 
-The reason is per-payload-type single-replay scheduling. Registrations contained in a transaction block can become the only in-window seed source for the registered nodes' derived state, so when such a block drops out of the active window it triggers balance replay (Algorithm 11). Complex-transaction UTXO outputs contained in a transaction block can remain unspent at drop time, so when such a block drops it triggers UTXO carry-forward (Algorithm 12). Allowing both kinds in the same dropping block would force a single tail advance to trigger balance replay and UTXO carry-forward simultaneously, breaking the per-payload-type single-replay invariant the head-emission rules of Algorithm 4, Algorithm 11, and Algorithm 12 rely on. Confining each transaction block to one of the two kinds keeps the multi-payload-type-per-tail-drop case structurally impossible in steady-state operation, so a single dropping tail block always triggers at most one payload-type replay obligation.
+The reason is per-payload-type single-replay scheduling. Registrations contained in a transaction block can become the only in-window seed source for the registered nodes' derived state, so when such a block drops out of the active-chain window it triggers balance replay (Algorithm 11). Complex-transaction UTXO outputs contained in a transaction block can remain unspent at drop time, so when such a block drops it triggers UTXO carry-forward (Algorithm 12). Allowing both kinds in the same dropping block would force a single tail advance to trigger balance replay and UTXO carry-forward simultaneously, breaking the per-payload-type single-replay invariant the head-emission rules of Algorithm 4, Algorithm 11, and Algorithm 12 rely on. Confining each transaction block to one of the two kinds keeps the multi-payload-type-per-tail-drop case structurally impossible in steady-state operation, so a single dropping tail block always triggers at most one payload-type replay obligation.
 
 Node-transfer transactions (`type=1`) are unrestricted by this rule: a transaction block may contain node transfers alongside either registrations or complex transactions, but not registrations and complex transactions together.
 
@@ -329,7 +329,7 @@ A node transfer is the minimal balance-to-balance transaction between nodes. Par
 `anchor_sequence` does several jobs at once:
 
 - it provides a sequence-based time surrogate without requiring clocks,
-- it bars inclusion in any block with `sequence ≤ anchor_sequence` or `anchor_sequence < max(0, sequence − W)` (the window tail of the block's parent; DEC-174), and limits mempool acceptance to `anchor_sequence ≥ S_tail`, with no upper bound at block validation and an intake horizon of `h + W` (DEC-357; [Blockchain PRD](./moonblokz-blockchain-prd.md) FR6 / FR9 / FR14),
+- it bars inclusion in any block with `sequence ≤ anchor_sequence` or `anchor_sequence < max(0, sequence − W)` (the window tail of the block's parent; DEC-174), and limits mempool acceptance to `anchor_sequence ≥ S_tail`, with no upper bound at block validation and an intake horizon of `S_head + W` (DEC-357; [Blockchain PRD](./moonblokz-blockchain-prd.md) FR6 / FR9 / FR14),
 - it bounds the duplicate-check search to the including block's window: an earlier inclusion lies above the anchor (block #0's genesis self-transfer at it), so a duplicate check over the retained window is complete; the check scans the block's own ancestry from its parent down to one above each transaction's highest reference, never below the window, block #0 included while `s − W ≤ 0`, reading only transaction blocks, at most `W − 1` reads per block (DEC-349),
 - and together with `comment` it supports uniqueness for repeated balance-style transfers.
 
@@ -346,7 +346,7 @@ Registration adds a new node identifier and public key to the network.
 ### Fields
 
 1. **`anchor_sequence: u32`**  
-   As in the node transfer, with the same window rules: in a block of sequence `s`, `max(0, s − W) ≤ anchor_sequence < s`; at mempool intake `anchor_sequence ≥ S_tail`. It bounds the registration's mempool lifetime (about `2W` blocks under intake's `h + W` horizon, DEC-357) and adds no anti-replay, which the key's uniqueness provides; block `#0`'s node-`#0` registration carries `0` (DEC-356; not in Part V).
+   As in the node transfer, with the same window rules: in a block of sequence `s`, `max(0, s − W) ≤ anchor_sequence < s`; at mempool intake `anchor_sequence ≥ S_tail`. It bounds the registration's mempool lifetime (about `2W` blocks under intake's `S_head + W` horizon, DEC-357) and adds no anti-replay, which the key's uniqueness provides; block `#0`'s node-`#0` registration carries `0` (DEC-356; not in Part V).
 
 2. **`initializer: u32`**  
    Existing node that initiates the registration and pays the costs.
@@ -355,7 +355,7 @@ Registration adds a new node identifier and public key to the network.
    Identifier of the newly registered node. Part V says it is generated when the transaction is added to a block as `max node_id + 1`. The article also notes that this value is derivable from the active chain and is stored mainly so that key-to-node binding appears explicitly in one block. Genesis exception: the registration in block `#0` carries `new_node_id == 0`, replacing the `max + 1` rule for that single registration; the post-genesis `max_known_node_id` watermark equals `0`, and the `max + 1` rule resumes from block `#2` onward (so the first post-genesis registration carries `new_node_id == 1`). See Algorithm 17 for the broader genesis bootstrap handling.
 
 4. **`registration_price: u64`**  
-   Configurable registration cost. Stored even though it is derivable from chain rules, because it simplifies later balance calculations when earlier history may have been pruned.
+   Configurable registration cost. Stored even though it is derivable from chain rules, because it simplifies later balance calculations when earlier history may have been dropped.
 
 5. **`fee: u64`**  
    Regular transaction fee.
@@ -407,7 +407,7 @@ A transaction with **zero inputs** is a special `snake_chain` maintenance case u
 Fields:
 
 1. **`block_sequence: u32`**  
-   Sequence number of the block containing the complex transaction whose UTXO is being spent. The reference is resolved against the current active chain only; within the `snake_chain` window the sequence uniquely identifies a stored block.
+   Sequence number of the block containing the complex transaction whose UTXO is being spent. The reference is resolved against the current active chain only; within the active-chain window the sequence uniquely identifies a stored block.
 
 2. **`output_index: u16`**  
    Position of the referenced output in the block's UTXO-output stream: UTXO outputs only (balance outputs are not counted), transaction by transaction in block order, output by output within each transaction. This is the output's bit in the block's per-block available-UTXO bitfield (PRD FR34). `u16` matches ID 4 `max_block_utxo_output` and the widest bitfield a build can state (DEC-222); the input is `15 + SIGNATURE_SIZE` = 79 / 63 / 111 B.
@@ -509,7 +509,7 @@ Part V highlights that `max_node_id` helps nodes verify completeness, especially
 
 ### Relationship to `snake_chain`
 
-Balance payloads are the compact state checkpoints that let node-balance history survive pruning. Their structure is intentionally small so many node states can be packed efficiently into a block.
+Balance payloads are the compact state checkpoints that let node-balance history survive the tail drop. Their structure is intentionally small so many node states can be packed efficiently into a block.
 
 ## 8. Chain Configuration Payload
 
@@ -569,11 +569,11 @@ Algorithmically, this means the payload must be capable of proving:
 
 - which block was approved,
 - which nodes supported it,
-- and that the evidence satisfies the configured majority requirement.
+- and that the approval evidence satisfies the configured majority requirement.
 
-Subgroup selection and the supporting-node set are now defined in [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). The evidence therefore only needs to carry actually signing supporters (the proposer writes exactly `r_eff`, one per subgroup rank; DEC-236), so the relevant crypto bound is `required_support ≤ MAX_AGGREGATED_SIGNATURES(backend)` rather than a bound on the full subgroup size.
+Subgroup selection and the supporting-node set are now defined in [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). The approval evidence therefore only needs to carry actually signing supporters (the proposer writes exactly `r_eff`, one per subgroup rank; DEC-236), so the relevant crypto bound is `required_support ≤ MAX_AGGREGATED_SIGNATURES(backend)` rather than a bound on the full subgroup size.
 
-The approval evidence block payload begins with a `supporter_vote_sum: u64` field, computed by the proposer at evidence-block creation time per the closed-form formula of [Blockchain PRD](./moonblokz-blockchain-prd.md) FR12 (DEC-216): with `h = ⌊m/2⌋ + 1`, where `m` is the subgroup size from ADR-015 (`r_eff = min(required_support, ⌊|A'|/2⌋ + 1)`, `m = min(2·r_eff − 1, |A'|)`, over the voting set `A'`), and `s_j` the post-interest accumulated vote at `proposed_sequence − 1` of the node at rank `j` of the creator order there (`s_0` of the originally-top node `u`, `s_k` of the proposer, `k ≥ 1`), the deviation block `d` and the evidence block `e` together contribute `B_k = v(d) + v(e) = h·Σ_{j=0..k} (s_j + vs)` with `cvf = s_0`, so `supporter_vote_sum = B_k − cv(d)`, where `cv(d) = s_k` is the deviation block's own `consumed_votes`. All inputs are projected against the candidate chain that the deviation block extends, from the creator order and votes at `proposed_sequence − 1`, never from the evidence block's late-node list. The field is followed by `deviation_sequence`, `m`, the signer bitmap over the subgroup ranks, the aggregated support signature and the late-node list (DEC-195). Other nodes verify the proposer's claim authoritatively at FR9 Tier 3 — on a direct extension of the active head or an already-stored child of it, at chain-switch reconciliation, or in the processing pass — by recomputing the formula against the candidate chain's creator order and per-node accumulated-vote projection at sequence `proposed_sequence − 1` and comparing to the recorded `supporter_vote_sum` value; a discrepancy invalidates the evidence block. Because the formula depends only on `m` and on the creator order and votes at `proposed_sequence − 1`, the proposer cannot vary the resulting value by choosing which subgroup-eligible signers it admits into the aggregated evidence beyond satisfying `r_eff`. It also guarantees that the deviation-bearing branch's combined contribution at the deviation point exceeds every normal-branch per-block contribution at the same sequence (none exceeds `cvf`) by more than `h` of the largest normal blocks, so within the switch bound `H` a later normal-branch supplement cannot overtake the deviation-bearing branch under the branch-value rule, and that every later grace round adds `h·(s_{k+1} + vs)`, so an earlier round's evidence submitted late cannot divert the chain without about `h` accomplices, each block worth at most `s + vs`. Here `vs` is the chain's `vote_scale` (one credit).
+The approval evidence block payload begins with a `supporter_vote_sum: u64` field, computed by the proposer at approval evidence block creation time per the closed-form formula of [Blockchain PRD](./moonblokz-blockchain-prd.md) FR12 (DEC-216): with `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` (so `r_eff = ⌊m/2⌋ + 1`), where `m = min(2·r_eff − 1, |A'|)` is the subgroup size from ADR-015, over the voting set `A'`, and `s_j` the post-interest accumulated vote at `proposed_sequence − 1` of the node at rank `j` of the creator order there (`s_0` of the originally-top node `u`, `s_k` of the proposer, `k ≥ 1`), the deviation block `d` and the approval evidence block `e` together contribute `B_k = v(d) + v(e) = r_eff·Σ_{j=0..k} (s_j + vote_scale)` with `cvf = s_0`, so `supporter_vote_sum = B_k − cv(d)`, where `cv(d) = s_k` is the deviation block's own `consumed_votes`. All inputs are projected against the candidate chain that the deviation block extends, from the creator order and votes at `proposed_sequence − 1`, never from the approval evidence block's late-node list. The field is followed by `deviation_sequence`, `m`, the signer bitmap over the subgroup ranks, the aggregated support signature and the late-node list (DEC-195). Other nodes verify the proposer's claim authoritatively at FR9 Tier 3 — on a direct extension of the active head or an already-stored child of it, at chain-switch reconciliation, or in the FR3 pass — by recomputing the formula against the candidate chain's creator order and per-node accumulated-vote projection at sequence `proposed_sequence − 1` and comparing to the recorded `supporter_vote_sum` value; a discrepancy invalidates the approval evidence block. Because the formula depends only on `m` and on the creator order and votes at `proposed_sequence − 1`, the proposer cannot vary the resulting value by choosing which subgroup-eligible signers it admits into the aggregated approval evidence beyond satisfying `r_eff`. It also guarantees that the deviation-bearing branch's combined contribution at the deviation point exceeds every normal-branch per-block contribution at the same sequence (none exceeds `cvf`) by more than `r_eff` of the largest normal blocks, so within the switch bound `H` a later normal-branch supplement cannot overtake the deviation-bearing branch under the branch-value rule, and that every later grace round adds `r_eff·(s_{k+1} + vote_scale)`, so an earlier round's approval evidence submitted late cannot divert the chain without about `r_eff` accomplices, each block worth at most its creator's post-interest vote plus `vote_scale`. Here `vote_scale` is the chain's `vote_scale` (one credit).
 
 ## 10. Serialization Rules
 
@@ -619,11 +619,11 @@ When a node receives a block:
 
 1. validate its binary structure,
 2. inspect `payload_type` and parse the correct payload schema,
-3. if the block is a ready-state direct extension of the current active head and the creator key is already derivable from that same active chain, treat creator-signature invalidity as immediate exact evidence; otherwise defer authoritative signature invalidity decisions to the later candidate-side validation paths,
-4. store it unless it is already known (FR11), outside the `snake_chain` window (FR60), or fails a Tier 1 check (FR16),
+3. if the block is a Ready-phase direct extension of the current active head and the creator key is already derivable from that same active chain, treat creator-signature invalidity as immediate exact evidence of invalidity; otherwise defer authoritative signature invalidity decisions to the later candidate-side validation paths,
+4. store it unless it is already known (FR11), outside the active-chain window (FR60), or fails a Tier 1 check (FR16),
 5. link it to its parent if the parent is present,
 6. otherwise index it as a Stored `chain_heads` entry for FR19 parent recovery,
-7. retain competing branches (FR20), subject to bounded `chain_heads` eviction (FR19) and capacity-pressure eviction (FR57) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
+7. retain side branches (FR20), subject to bounded `chain_heads` eviction (FR19) and capacity-pressure eviction (FR57) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
 
 ## Algorithm 2: Missing-Parent Detection and Recovery
 
@@ -659,7 +659,7 @@ Before a node can operate normally, it must identify a sufficiently complete can
 
 This is a startup convergence algorithm, not yet final semantic validation. Its purpose is to reach a reconstructable candidate chain quickly.
 
-When several candidate segments satisfy a stopping condition at once, the node selects the one whose tip has the highest sequence, breaking a same-sequence tie by the lowest tip block hash (big-endian) — an in-memory, deterministic total order. This collecting-phase selection is only a bootstrapping choice of which candidate to reconstruct first: it does not determine the final authoritative chain. Once reconstruction reaches ready state, branch value (Algorithm 8 / branch selection below) governs the active branch, and a branch-value re-evaluation chain-switches away from the provisional pick if it was not the authoritative branch. Branch value cannot be used during acquisition because it is defined relative to an active-chain tail that does not yet exist. Aligning the collecting tie-break with the fuller ready-state rule (tip serialized size → tip hash) is a deferred optimization that would avoid one otherwise-unnecessary chain-switch in the rare equal-sequence / equal-branch-value case; the MVP uses hash only, because block-tree metadata does not retain tip size or creator and the fuller rule would require reading tip block content. See `moonblokz-blockchain-prd.md` FR2.
+When several candidate segments satisfy a stopping condition at once, the node selects the one whose tip has the highest sequence, breaking a same-sequence tie by the lowest tip block hash (big-endian) — an in-memory, deterministic total order. This Collecting-phase selection is only a bootstrapping choice of which candidate to reconstruct first: it does not determine the final authoritative chain. Once reconstruction reaches Ready phase, branch value (Algorithm 8 / branch selection below) governs the active branch, and a branch-value re-evaluation chain-switches away from the provisional pick if it was not the authoritative branch. Branch value cannot be used during acquisition because it is defined relative to an active-chain tail that does not yet exist. Aligning the Collecting tie-break with the fuller Ready-phase rule (tip serialized size → tip hash) is a deferred optimization that would avoid one otherwise-unnecessary chain-switch in the rare equal-sequence / equal-branch-value case; the MVP uses hash only, because block-tree metadata does not retain tip size or creator and the fuller rule would require reading tip block content. See `moonblokz-blockchain-prd.md` FR2.
 
 ## Algorithm 2B: Full-Chain Reconstruction After Acquisition
 
@@ -677,7 +677,7 @@ Once a sufficiently long candidate chain has been found, the node must reconstru
 6. When a transaction involves a node before that node's earliest in-segment seed source, apply the pre-seed rule: node-state-dependent checks for that node are temporarily auto-accepted inside the reconstruction pass, while structural, payload-level, chain-config-derived, and UTXO-reference checks that do not depend on that node's pre-state still execute normally.
 7. UTXO input existence and per-block available-UTXO tracking (a block's output bits set when it is derived, cleared on spend) continue across the whole pass, including pre-seed zones, because they are resolved from the referenced outputs and the retained segment itself.
 8. Validate every other invariant as soon as its prerequisite state is available.
-9. If a contradiction, invalid signature, or irrecoverable missing prerequisite appears, apply the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR5 atomic recovery: discard the forward-traversal working set in full and atomically, and either (a) when the offending block can be precisely identified, delete the offending block from durable storage together with every block whose only retained ancestry path runs through it — this explicitly includes the candidate-chain blocks between the offender and the pre-failure tip — or (b) when the offending block cannot be precisely identified, delete exactly one block from durable storage, the candidate chain's head. Then return the chain to collecting state. There is no configurable fallback depth; the single-block drop is the fixed fallback.
+9. If a contradiction, invalid signature, or irrecoverable missing prerequisite appears, apply the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR5 atomic recovery: discard the forward-traversal working set in full and atomically, and either (a) when the offending block can be precisely identified, delete the offending block from durable storage together with every block whose only retained ancestry path runs through it — this explicitly includes the candidate-chain blocks between the offender and the pre-failure tip — or (b) when the offending block cannot be precisely identified, delete exactly one block from durable storage, the candidate chain's head. Then return the chain to Collecting phase. There is no configurable fallback depth; the single-block drop is the fixed fallback.
 
 ### Important consequence
 
@@ -730,7 +730,7 @@ To stay prepared for becoming the block creator at any later moment, the blockch
 
 The request carries the hash CRC32 values of the transactions the module already holds in the mempool — IEEE CRC32 over each canonical transaction hash, matching the `hash_crc32` values in the compacted mempool index. Responding nodes treat any of their own mempool transactions whose `hash_crc32` matches an entry in the request as already-known to the requester and skip them; the responder returns at most one transaction the requester lacks, chosen uniformly at random, preferring candidates whose fee-per-byte beats the lowest one in the snapshot intersection; the choice is deliberately non-deterministic across nodes ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR43). CRC32 collisions across different canonical transaction hashes are accepted as benign over-exclusion at this surface (the over-excluded transaction is simply skipped on this round and may be supplied on a later replenishment exchange); no full byte comparison happens during replenishment evaluation, because `hash_crc32` is the compact mempool replenishment identifier in MoonBlokz.
 
-- The request period is the chain-config parameter `mempool_replenishment_interval_ms` ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1); requests run only in ready state (FR46).
+- The request period is the chain-config parameter `mempool_replenishment_interval_ms` ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1); requests run only in Ready phase (FR46).
 - Requests are emitted only while the mempool content is below the transactional fill threshold; once the threshold is reached, no replenishment traffic is generated until the mempool drops below the threshold again (for example, after a block is accepted and its transactions are removed).
 - Replenishment is an ordinary first-class behavior of the blockchain module, not a radio-layer or operator-driven concern: the decision of when to ask, how often, and when to stop belongs to the blockchain module.
 - The radio layer is responsible only for the transport of the request and for the delivery of responding transactions back into the module through the normal transaction-intake surface.
@@ -760,14 +760,14 @@ This is sufficient for anti-capture dynamics because the originally-top node car
 
 ### Objective
 
-Legitimize deviation from the default creator-selection result and make the deviation-bearing branch competitively defensible against later competing normal branches.
+Legitimize deviation from the default creator-selection result and make the deviation-bearing branch competitively defensible against later normal side branches.
 
 ### Approval flow
 
 1. An eligible node proposes and creates a deviation block after the applicable grace-period condition; this block may extend the creator's current active chain immediately; when the creator's head is another proposer's approval-less deviation at the same sequence, the block is created on their shared parent as a sibling (DEC-200).
-2. Other nodes send digitally signed support messages for that proposed block when its parent lies on their active chain and they hold neither a validated evidence block nor a validated block by the originally-top node for that sequence (FR12, DEC-183, DEC-200, DEC-239).
+2. Other nodes send digitally signed support messages for that proposed block when its parent lies on their active chain and they hold neither a validated approval evidence block nor a validated block by the originally-top node for that sequence (FR12, DEC-183, DEC-200, DEC-239).
 3. As soon as the proposer collects the predetermined support package — the majority `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` of the deterministically selected subgroup — it creates another block containing approval evidence.
-4. The branch containing that evidence becomes the legitimacy-bearing and branch-value-competitive branch for that deviation.
+4. The branch containing that approval evidence becomes the legitimacy-bearing and branch-value-competitive branch for that deviation.
 
 ### Supporting subgroup
 
@@ -781,7 +781,7 @@ When an approval cannot collect enough support in time, the subgroup is not wide
 
 - approval is slower and heavier than normal block creation,
 - approval is exceptional, not the preferred path,
-- and the evidence mechanism is essential because deviation must be provable later from blockchain state.
+- and the approval evidence mechanism is essential because deviation must be provable later from blockchain state.
 
 ## Algorithm 7: Penalty Handling
 
@@ -802,13 +802,13 @@ Choose the effective blockchain branch from the block-tree using local informati
 ### Value rules from Parts III and V
 
 - a normal block’s value equals the spent accumulated vote associated with that block (recorded as `consumed_votes` in the block header);
-- an approval block’s value equals the value carried in its `supporter_vote_sum: u64` payload field at the start of the evidence block’s payload (per Section 9 of this document); the proposer computes the field by the closed-form formula of [Blockchain PRD](./moonblokz-blockchain-prd.md) FR12, `supporter_vote_sum = B_k − cv(d)` with `B_k = h·Σ_{j=0..k} (s_j + vs)` (Section 9; DEC-216), from the creator order and post-interest votes projected against the candidate chain at sequence `proposed_sequence − 1`, and the value is validated authoritatively at FR9 Tier 3 (direct extension, stored child, chain switch or processing pass) by recomputing the formula and comparing — a discrepancy invalidates the evidence block; until then, as on a side branch, the claimed value counts, clamped per block at `VALUE_CAP` (DEC-259, DEC-264); the `consumed_votes_from_first_voted_node` field of the deviation block records the originally-top node’s post-interest, pre-credit accumulated vote (verified at Tier 3 and used to undo the penalty) and does **not** contribute to the evidence block’s value;
-- a `snake_chain` essential-state replay block (chain-config replay per Algorithm 11, balance replay per Algorithm 11, or zero-input UTXO carry-forward per Algorithm 12) intervening between a deviation block and its associated evidence block contributes value zero, because such blocks carry `consumed_votes = 0` by deliberate header construction (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR27);
+- an approval block’s value equals the value carried in its `supporter_vote_sum: u64` payload field at the start of the approval evidence block’s payload (per Section 9 of this document); the proposer computes the field by the closed-form formula of [Blockchain PRD](./moonblokz-blockchain-prd.md) FR12, `supporter_vote_sum = B_k − cv(d)` with `B_k = r_eff·Σ_{j=0..k} (s_j + vote_scale)` (Section 9; DEC-216), from the creator order and post-interest votes projected against the candidate chain at sequence `proposed_sequence − 1`, and the value is validated authoritatively at FR9 Tier 3 (direct extension, stored child, chain switch or FR3 pass) by recomputing the formula and comparing — a discrepancy invalidates the approval evidence block; until then, as on a side branch, the claimed value counts, clamped per block at `VALUE_CAP` (DEC-259, DEC-264); the `consumed_votes_from_first_voted_node` field of the deviation block records the originally-top node’s post-interest, pre-credit accumulated vote (verified at Tier 3 and used to undo the penalty) and does **not** contribute to the approval evidence block’s value;
+- a `snake_chain` essential-state replay block (chain-config replay per Algorithm 11, balance replay per Algorithm 11, or zero-input UTXO carry-forward per Algorithm 12) intervening between a deviation block and its associated approval evidence block contributes value zero, because such blocks carry `consumed_votes = 0` by deliberate header construction (per [Blockchain PRD](./moonblokz-blockchain-prd.md) FR27);
 - and the necessary vote-consumption information for normal blocks (`consumed_votes`) and the auditable deviation-record information for deviation blocks (`first_voted_node`, `consumed_votes_from_first_voted_node`) are preserved explicitly in the block header because full history may later disappear.
 
 ### Branch selection and tie-break
 
-The active branch is the operationally admissible candidate branch with the highest cumulative branch value. Operationally admissible means the candidate retains a continuous tip-ending segment long enough to cover the full `snake_chain` window: once the chain has matured to length `W`, this means at least `W` blocks on that candidate branch; before the chain first reaches length `W`, the admissible bootstrap case is a genesis-anchored candidate spanning the entire currently existing chain from block `#0` to its tip. Maturity needs no stored state: the chain has matured once `S_head − S_tail + 1 ≥ W`, and a matured candidate is admissible iff its tip sequence is at least `S_tail + W − 1`. A deviation-bearing branch that does not yet contain its associated approval evidence block does not overtake the corresponding normal branch. The deviation block's own `consumed_votes` is never higher than the ordinary top-creator contribution that would have won at that same sequence: both are post-interest, pre-credit accumulated votes, and the originally-top node leads the creator-order. Equal votes tie, and approval is the mechanism that can later make the deviation branch competitive. When two or more candidate branches are tied on cumulative branch value, the tie shall be resolved deterministically in the following order: first by the **serialized size of the branch tip block in bytes** (larger size wins — under equal vote-derived branch values, the branch carrying more block content is preferred); then, if still tied, by the **lowest tip block hash** interpreted as a big-endian unsigned integer. The tip creator's node identifier is not a criterion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR21). This tie-break applies only in ready/processing state, where accumulated vote are trusted; collecting-state candidate selection follows its own dedicated rule (highest tip sequence, ties by lowest tip hash only) and does not use branch value — see Algorithm 2A and `moonblokz-blockchain-prd.md` FR2. The collecting rule is a hash-only simplification of this ready-state rule; the two may diverge only in the rare equal-sequence / equal-branch-value case, at the cost of at most one extra chain-switch.
+The active branch is the operationally admissible candidate branch with the highest cumulative branch value. Operationally admissible means the candidate retains a continuous tip-ending segment long enough to cover the full active-chain window: once the chain has matured to length `W`, this means at least `W` blocks on that candidate branch; before the chain first reaches length `W`, the admissible bootstrap case is a genesis-anchored candidate spanning the entire currently existing chain from block `#0` to its tip. Maturity needs no stored state: the chain has matured once `S_head − S_tail + 1 ≥ W`, and a matured candidate is admissible iff its tip sequence is at least `S_tail + W − 1`. A deviation-bearing branch that does not yet contain its associated approval evidence block does not overtake the corresponding normal branch. The deviation block's own `consumed_votes` is never higher than the ordinary top-creator contribution that would have won at that same sequence: both are post-interest, pre-credit accumulated votes, and the originally-top node leads the creator-order. Equal votes tie, and approval is the mechanism that can later make the deviation branch competitive. When two or more candidate branches are tied on cumulative branch value, the tie shall be resolved deterministically in the following order: first by the **serialized size of the branch tip block in bytes** (larger size wins — under equal vote-derived branch values, the branch carrying more block content is preferred); then, if still tied, by the **lowest tip block hash** interpreted as a big-endian unsigned integer. The tip creator's node identifier is not a criterion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR21). This tie-break applies only in Ready/Processing phase, where accumulated vote are trusted; Collecting-phase candidate selection follows its own dedicated rule (highest tip sequence, ties by lowest tip hash only) and does not use branch value — see Algorithm 2A and `moonblokz-blockchain-prd.md` FR2. The Collecting rule is a hash-only simplification of this Ready-phase rule; the two may diverge only in the rare equal-sequence / equal-branch-value case, at the cost of at most one extra chain-switch.
 
 ## Algorithm 9: Anti-Capture Vote Interest
 
@@ -828,7 +828,7 @@ Maintain a bounded active chain length while preserving all information required
 
 ### Core rule
 
-1. Maintain an active chain window of configured length `W`; until the chain reaches length `W` the tail does not advance.
+1. Maintain an active-chain window of configured length `W`; until the chain reaches length `W` the tail does not advance.
 2. After that, every head extension that would drop a tail block carrying essential state must itself be (or carry) the preserving replay block.
 3. An inbound head extension that fails to preserve the at-risk state is invalid ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR48).
 
@@ -980,7 +980,7 @@ The first block is processed differently from later blocks:
 Two rules may compete:
 
 - dropped chain-config, balance, or unspent-UTXO state must be replayed at the head of the chain,
-- and approval deviations require an evidence block to be added.
+- and approval deviations require an approval evidence block to be added.
 
 ### Precedence rule
 
@@ -989,14 +989,14 @@ The stronger rule is the `snake_chain` repeat-block rule.
 ### Consequences
 
 1. essential state-preservation blocks may be inserted before the approval evidence block,
-2. multiple blocks may appear between the deviation block and its evidence block,
+2. multiple blocks may appear between the deviation block and its approval evidence block,
 3. those intervening replay blocks remain part of the same proposer-controlled deviation-bearing branch and do not by themselves start a fresh approval cycle for the already-pending deviation,
 4. intervening replay blocks are spaced by the chain-config `deviation_replay_insertion_delay_ms`, which also applies after the deviation block ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR29); while the support package is incomplete the proposer emits none that would close `p` (FR27, DEC-240),
 5. once the required support package is complete, the proposer may emit the approval evidence block immediately; this step is not gated by ordinary transactional block-fill thresholds, ordinary inter-block timer conditions, or the presence of ordinary mempool transactions.
 
 ## Algorithm 19: Chain-Part Maintenance
 
-Branch bookkeeping is the FR19 `chain_heads` table; no separate chain-part structure exists. The article-era chain-part idea (partial chains tracked by start and end references) is superseded as follows: branch tracking is **tip-oriented** through the FR19 `chain_heads` table (every block-tree tip indexed with per-head metadata: head_block_id, head_sequence, connected flag, tail-point cache for Stored heads, connection-point cache for Connected/Active heads, and `last_request_timestamp` for Stored heads, and `branch_value` for Connected/Active heads). Branch points are not separately enumerated; they are implicit in the block-tree graph. Block-level shared-ancestry membership is captured by the per-block `head_ref_count` field (FR18 / FR19), maintained as a **branch-count / out-degree** — the number of distinct child-edges of the block that lead toward a head (ratified 2026-07-12, Story 4.4; *not* a path-count of "how many chain_heads entries' ancestry passes through the block", which would make the eviction back-walk leak shared trunk blocks — see FR19's fork-mutation and eviction rules) — this is sufficient for bounded eviction without explicit branch-point tracking. The chain_heads table is bounded by `chain_heads_max_capacity` and supports a deterministic eviction discipline (smallest non-active `head_sequence` wins; head_ref_count protects shared blocks). See FR19 and FR20 for the full normative rules.
+Branch bookkeeping is the FR19 `chain_heads` table; no separate chain-part structure exists. The article-era chain-part idea (partial chains tracked by start and end references) is superseded as follows: branch tracking is **tip-oriented** through the FR19 `chain_heads` table (every block-tree tip indexed with per-head metadata: head_block_id, head_sequence, connected flag, tail-point cache for Stored heads, connection-point cache for Connected/Active heads, and `last_request_timestamp` for Stored heads, and `branch_value` for Connected/Active heads). Common ancestors are not separately enumerated; they are implicit in the block-tree graph. Block-level shared-ancestry membership is captured by the per-block `head_ref_count` field (FR18 / FR19), maintained as a **branch-count / out-degree** — the number of distinct child-edges of the block that lead toward a head (DEC-043; *not* a path-count of "how many chain_heads entries' ancestry passes through the block", which would make the eviction back-walk leak shared trunk blocks — see FR19's branching-mutation and eviction rules) — this is sufficient for bounded eviction without explicit common-ancestor tracking. The chain_heads table is bounded by `chain_heads_max_capacity` and supports a deterministic eviction discipline (smallest non-active `head_sequence` wins; head_ref_count protects shared blocks). See FR19 and FR20 for the full normative rules.
 
 ## Algorithm 20: Storage-Pressure Branch Eviction
 
@@ -1024,7 +1024,7 @@ Represent the fact that a known block can move through several operational state
 
 ### Status model
 
-Blocks carry one of three statuses: **Stored** (parsed, passed Tier 1), **Connected** (ancestry reaches the active chain, passed Tier 2), and **Active** (on the active chain, verified at Tier 3). Transitions are Stored → Connected → Active; Stored → Active in one step via the processing pass; and Active → Connected on chain-switch demotion. Invalid is a terminal classification that triggers deletion, not a status. Missing ancestry keeps a block Stored ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR9).
+Blocks carry one of three statuses: **Stored** (parsed, passed Tier 1), **Connected** (ancestry reaches the active chain, passed Tier 2), and **Active** (on the active chain, verified at Tier 3). Transitions are Stored → Connected → Active; Stored → Active in one step via the FR3 pass; and Active → Connected on chain-switch demotion. Invalid is a terminal classification that triggers deletion, not a status. Missing ancestry keeps a block Stored ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR9).
 
 ## Algorithm 22: Active-Chain Switch and Recomputation
 
@@ -1036,7 +1036,7 @@ When a side branch overtakes the current active branch, the node must move every
 
 1. A switch is triggered only when a non-active head's `branch_value` exceeds the active head's (FR21 tie-break), re-evaluated after a head extension or a Stored → Connected transition (FR22).
 2. The switch is one atomic step-wise walk: undo blocks back to the common ancestor, then apply the new branch forward. Every projection — including the mempool — is updated per block, with no separate mempool phase, and the demoted blocks become Connected (FR23; [architecture](./moonblokz-blockchain-architecture.md) §4.2 `reconciliation.rs`).
-3. Only a branch that diverges within `H` blocks of the node's own head (`D ≥ S_head − H + 1`) may become active; a deeper one is reclaimed, and ready state has no full-reconstruction path ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR21–FR23, FR58).
+3. Only a branch that diverges within `H` blocks of the node's own head (`D ≥ S_head − H + 1`) may become active; a deeper one is reclaimed, and Ready phase has no full-reconstruction path ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR21–FR23, FR58).
 4. A switch never crosses a same-parent twin — the creator's two signed children of one parent — to the other twin unless that branch carries an approved twin fact block; the fact block resets the equivocating creator's accumulated vote and drops its credits for `H` blocks ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR70–FR72).
 
 ### Interpretation
@@ -1111,7 +1111,7 @@ Expose a practical local-facing blockchain truth surface without requiring full 
 
 1. A transaction query returns exactly one of Unknown, In-mempool, or Confirmed; Confirmed also carries the active-chain depth (FR40).
 2. A node-balance query returns the current balance and accumulated vote, optionally with depth; an address query returns the address's UTXOs (FR41).
-3. Block queries resolve only against the current active chain, and only in ready state (FR42); in collecting state these queries report not-ready (FR1) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
+3. Block queries resolve only against the current active chain, and only in Ready phase (FR42); in Collecting phase these queries report not-ready (FR1) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
 
 ### Interpretation
 
@@ -1129,14 +1129,14 @@ If re-added live UTXOs occupy all available block capacity, the chain may tempor
 
 ### Sequence Wrap-Around
 
-**MVP rule.** In MVP, the `sequence: u32` field is a strictly increasing unsigned 32-bit value with a hard ceiling at `u32::MAX − 1`. The blockchain module shall not create or accept any block whose declared `sequence == u32::MAX`: block creation suspends structurally once the active-chain head reaches `sequence == u32::MAX − 1`, and every inbound block with `sequence == u32::MAX` is exact evidence of invalidity at intake regardless of its `previous_hash` linkage. Within the MVP sequence space the chain never wraps, and every sequence comparison (`snake_chain`-window membership, `anchor_sequence` bounds, head/tail ordering, out-of-window detection per Algorithms 2A / 10 / 13, branch-value admissibility per Algorithm 8) is interpreted with simple unsigned-integer ordering of `u32` values. Reserving `u32::MAX` as an always-rejected sentinel avoids any boundary-condition ambiguity at the ceiling — no legitimate `u32::MAX` block exists to which a wrap-around continuation could attempt to link. This is a deliberate MVP scope decision: any realistic embedded-LoRa deployment is expected to remain far below `2^32 ≈ 4.29 billion blocks` over the project's intended lifetime.
+**MVP rule.** In MVP, the `sequence: u32` field is a strictly increasing unsigned 32-bit value with a hard ceiling at `u32::MAX − 1`. The blockchain module shall not create or accept any block whose declared `sequence == u32::MAX`: block creation suspends structurally once the active-chain head reaches `sequence == u32::MAX − 1`, and every inbound block with `sequence == u32::MAX` is exact evidence of invalidity at intake regardless of its `previous_hash` linkage. Within the MVP sequence space the chain never wraps, and every sequence comparison (active-chain-window membership, `anchor_sequence` bounds, head/tail ordering, out-of-window detection per Algorithms 2A / 10 / 13, branch-value admissibility per Algorithm 8) is interpreted with simple unsigned-integer ordering of `u32` values. Reserving `u32::MAX` as an always-rejected sentinel avoids any boundary-condition ambiguity at the ceiling — no legitimate `u32::MAX` block exists to which a wrap-around continuation could attempt to link. This is a deliberate MVP scope decision: any realistic embedded-LoRa deployment is expected to remain far below `2^32 ≈ 4.29 billion blocks` over the project's intended lifetime.
 
 **Post-MVP framing (deferred, not implemented in MVP).** A future revision is expected to introduce sequence wrap-around handling so that the chain can grow indefinitely across the `u32` boundary. The current planning direction (not yet binding) anticipates:
 
 - a circular sequence space modulo `2^32`, in which a newly created head block whose predecessor (resolved by `previous_hash`) has `sequence == u32::MAX` carries `sequence == 0` and forward extension continues from there;
 - a wrap-block-vs-genesis discrimination rule based on content match — the original genesis blocks remain pinned by their FR54 content (block `#0`: a node `#0` registration with `new_public_key == node_zero_public_key` plus a node `#0` self-transfer carrying the chain's `initial_total_network_currency`; block `#1`: the chain-config block whose content matches the durable-locked configuration), and the bootstrap-only validation exceptions of Algorithm 17 apply only to those original genesis blocks identified by content match, never to wrap-blocks;
-- ancestry-based sequence-comparison rules so that `snake_chain`-window membership, `anchor_sequence` bounds, head/tail ordering, and out-of-window detection remain consistent across the wrap point; an implementation may still use the modular distance `(S_head − target) mod 2^32 < W` as an equivalent fast check while the chain is fully in window, falling back to ancestry traversal when an ambiguity arises;
-- re-scoping of genesis-anchored bootstrap clauses (Algorithm 2A genesis-anchored stopping condition, Algorithm 8 genesis-anchored admissibility) so they refer exclusively to the original genesis identified by content match — once the chain has wrapped at least once, the original genesis has long since left the active window and only the active-length-satisfying clauses apply.
+- ancestry-based sequence-comparison rules so that active-chain-window membership, `anchor_sequence` bounds, head/tail ordering, and out-of-window detection remain consistent across the wrap point; an implementation may still use the modular distance `(S_head − target) mod 2^32 < W` as an equivalent fast check while the chain is fully in window, falling back to ancestry traversal when an ambiguity arises;
+- re-scoping of genesis-anchored bootstrap clauses (Algorithm 2A genesis-anchored stopping condition, Algorithm 8 genesis-anchored admissibility) so they refer exclusively to the original genesis identified by content match — once the chain has wrapped at least once, the original genesis has long since left the active-chain window and only the active-length-satisfying clauses apply.
 
 None of this post-MVP behavior is implemented in MVP; it is tracked as [OG-010](./moonblokz-open-gaps-register.md). FR53's MVP rejection of `u32::MAX` keeps the wrap surface closed until that work is taken up.
 
@@ -1146,17 +1146,17 @@ Source: the MVP no-wrap rule and the post-MVP deferral are normatively pinned by
 
 Resynchronization works only while disconnected nodes still share a common block with the active chain.
 
-If the active chain window moves entirely beyond the last shared block, the disconnected node cannot rejoin and a permanent fork results.
+If the active-chain window moves entirely beyond the last shared block, the disconnected node cannot rejoin and a permanent fork results.
 
-Long-disconnect detection and permanent-fork entry are **not two separate states**; they are the same event viewed from two angles. In ready state, any inbound block with `S_new ≥ S_head + W` triggers it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR60). The node:
+Long-disconnect detection and permanent-fork entry are **not two separate states**; they are the same event viewed from two angles. In Ready phase, any inbound block with `S_new ≥ S_head + W` triggers it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR60). The node:
 
 - discards that block as Out-of-Snake-Chain-Window (it is not stored),
 - continues its ordinary operation against its local active chain — including own block creation, mempool handling, and creator-role behavior,
-- and emits a diagnostic `long-disconnect-detected` log record (suppressed in collecting state).
+- and emits a diagnostic `long-disconnect-detected` log record (suppressed in Collecting phase).
 
 Because the local node keeps operating and producing blocks against its own active chain while the rest of the network does the same against theirs, the two chains evolve independently from that moment onward. The detection rule describes the observable trigger; the permanent fork describes the structural outcome. No further automatic reconciliation is possible from chain state alone, and the current model does not define a recovery path beyond external operator action; the post-MVP concept is tracked as [OG-006](./moonblokz-open-gaps-register.md).
 
-### Verification-horizon tradeoff under pruning
+### Verification-horizon tradeoff under the tail drop
 
 If a branch remains only partially covered by still-retained history, the node may be able to classify it as stored or connected without being able to fully verify every rule immediately.
 
@@ -1165,16 +1165,16 @@ That means MoonBlokz may face a tradeoff between:
 - retaining more history so later active-chain switches can be validated cheaply,
 - or retaining less history and accepting that some active-chain switches may require broader recomputation or full revalidation.
 
-This tradeoff is algorithmically important because it affects how aggressively the implementation can prune while still keeping future branch changes manageable.
+This tradeoff is algorithmically important because it affects how aggressively the implementation can drop history while still keeping future branch changes manageable.
 
-The MoonBlokz blockchain module pins this tradeoff with an explicit verification-horizon parameter `H` of additional retained prior active-chain blocks beyond the active `snake_chain` window of length `W`, with the constraints `1 ≤ H < W` and `H ≥ 3` dividing `W` (the FR48 clean slots, DEC-265) and a default of 50. `H` is chain configuration, identical on every node, because it also bounds which chain switches a node accepts: only branches diverging within `H` blocks of the node's own head, always validated in place, so no switch needs a full recomputation. A larger `H` admits deeper reorganizations at the cost of storage. Source: the parameter and its bounds are normatively defined by [Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 and the [Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1 (DEC-159, DEC-160); the original Part III–V articles describe the tradeoff but do not pin a default.
+The MoonBlokz blockchain module pins this tradeoff with an explicit verification-horizon parameter `H` of additional retained prior active-chain blocks beyond the active-chain window of length `W`, with the constraints `1 ≤ H < W` and `H ≥ 3` dividing `W` (the FR48 clean slots, DEC-265) and a default of 50. `H` is chain configuration, identical on every node, because it also bounds which chain switches a node accepts: only branches diverging within `H` blocks of the node's own head, always validated in place, so no switch needs a full recomputation. A larger `H` admits deeper chain switches at the cost of storage. Source: the parameter and its bounds are normatively defined by [Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 and the [Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1 (DEC-159, DEC-160); the original Part III–V articles describe the tradeoff but do not pin a default.
 
 ### Deferred formal details
 
 Parts III, IV, and V left several details for later work. They are now specified elsewhere:
 
 - communication protocol — the radio message model ([Radio Algorithm](./moonblokz-radio-algorythm.md) Section C) and the whole-block boundary (FR61),
-- approval messaging and evidence content — FR26 / FR27 and Section 9 above, including the evidence-payload byte encoding (DEC-195),
+- approval messaging and approval evidence content — FR26 / FR27 and Section 9 above, including the approval-evidence-payload byte encoding (DEC-195),
 - multi-signature efficiency — Schnorr vs. BLS per-supporter cost ([architecture](./moonblokz-blockchain-architecture.md) §6.5) and the backend's `MAX_AGGREGATED_SIGNATURES`, above which `required_support` is refused at acceptance ([Configuration Module Specification](./moonblokz-configuration-specification.md) §6 check 3),
 - chain-configuration schema — the parameter registry (Configuration Module Specification §4),
 - mutable future configuration — none: configuration is locked for the lifetime of the chain (FR8; Configuration Module Specification §1),

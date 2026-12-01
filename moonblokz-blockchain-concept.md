@@ -145,7 +145,7 @@ Conceptually, MoonBlokz distinguishes between:
 - **durable authoritative truth** — the retained known blocks, the node's own identity (its `node_id`, and the private key that storage keeps for the crypto module and never hands to the blockchain module — FR59 / FR68), and the saved chain-configuration,
 - and **derived operational views** — the currently selected active chain and the currently usable balance, UTXO, and vote state — recomputed from that durable base rather than stored as primary truth.
 
-The mempool and the current operating mode sit outside this durable base: the mempool is independent, network-held runtime state (empty after a restart and repopulated from ordinary network activity), and the operating mode is never persisted, since a node always restarts in the collecting phase. The authoritative persistence boundary is defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR59, and the derived projections in FR34.
+The mempool and the current operating mode sit outside this durable base: the mempool is independent, network-held runtime state (empty after a restart and repopulated from ordinary network activity), and the operating mode is never persisted, since a node always restarts in the Collecting phase. The authoritative persistence boundary is defined in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR59, and the derived projections in FR34.
 
 This matters because MoonBlokz must operate under bounded storage and staged validation. A node may safely retain some blockchain knowledge before it is able to derive a fully usable active state from it.
 
@@ -169,13 +169,13 @@ The combined model implies a practical lifecycle rather than one uniform runtime
 
 Conceptually, MoonBlokz operates in **two phases** joined by a single validating **processing transition**:
 
-- **collecting phase** — the node gathers blocks and looks for a dominant chain candidate,
-- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the `snake_chain` window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the collecting phase to keep looking,
-- **ready phase** — the node tracks an active chain, validates new arrivals, and maintains bounded retention.
+- **Collecting phase** — the node gathers blocks and looks for a dominant chain candidate,
+- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the active-chain window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the Ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the Collecting phase to keep looking,
+- **Ready phase** — the node tracks an active chain, validates new arrivals, and maintains bounded retention.
 
-This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed processing pass to the collecting phase).
+This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed FR3 pass to the Collecting phase).
 
-The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters ready directly, without collecting or processing ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
+The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters Ready directly, without the Collecting or Processing phase ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
 ## Dominant Chain Acquisition as the First Objective
 
@@ -189,7 +189,7 @@ This means startup behavior is biased toward:
 
 This emphasis fits the intended environment. On unreliable radio, recovering enough shared active state quickly can matter more than reconstructing the entire historical tree perfectly.
 
-Concretely, the collecting phase picks the qualifying segment with the highest tip sequence (lowest tip hash on ties). This is only a bootstrapping choice: once ready, branch value decides the authoritative chain and may switch away from it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23).
+Concretely, the Collecting phase picks the qualifying segment with the highest tip sequence (lowest tip hash on ties). This is only a bootstrapping choice: once ready, branch value decides the authoritative chain and may switch away from it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23).
 
 ## Staged Validation
 
@@ -241,7 +241,7 @@ Part III focused on recovering enough of the same block-tree. Part IV added the 
 
 Under `snake_chain`, consistency means more than sharing branch structure. It also means:
 
-- every registered node still has at least one seed source — a balance-block entry or its registration — inside the active window ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
+- every registered node still has at least one seed source — a balance-block entry or its registration — inside the active-chain window ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
 - the active chain still contains the chain configuration (FR49),
 - and every still-unspent UTXO of a dropping block is carried forward by the head extension that drops it, reduced by the custodian fee or discarded below it (FR51).
 
@@ -261,7 +261,7 @@ Part V makes clear that this preservation strategy also depends on compact repre
 
 - repeated chain-config content must remain compact enough to fit normal block production,
 - replayed balances must preserve the minimum fields needed for validation,
-- and carried-forward UTXOs must use a structure that remains portable across forks and re-additions.
+- and carried-forward UTXOs must use a structure that remains portable across branches and re-additions.
 
 This mechanism turns old historical state into compact current-state continuation.
 
@@ -272,7 +272,7 @@ Part V adds a major conceptual principle: MoonBlokz avoids timestamp-based ident
 Instead:
 
 - block order is represented by chain sequence,
-- balance-style transactions are identified by their content without fee, vote and signature — including `anchor_sequence` and comment — and accepted only while `anchor_sequence` lies within the active window; registrations are unique by `new_public_key` and carry an anchor too, complex transactions without a UTXO input by their ordered balance inputs, and complex transactions with one by their exact bytes, since spending a UTXO already allows only one inclusion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR14; DEC-354, DEC-356),
+- balance-style transactions are identified by their content without fee, vote and signature — including `anchor_sequence` and comment — and accepted only while `anchor_sequence` lies within the active-chain window; registrations are unique by `new_public_key` and carry an anchor too, complex transactions without a UTXO input by their ordered balance inputs, and complex transactions with one by their exact bytes, since spending a UTXO already allows only one inclusion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR14; DEC-354, DEC-356),
 - and UTXO spending uses one-time consumption semantics rather than global-time ordering.
 
 Conceptually, this reflects the same anti-centralization choice seen elsewhere in the series: MoonBlokz avoids relying on globally synchronized clocks because that would introduce external infrastructure dependency and security risk.
@@ -301,7 +301,7 @@ The concept here is intentionally pre-design: it captures the operating idea and
 
 The proposed mechanism exposes one new chain-info value (configuration specification §4.6) for the custodian-fee program to read: the **count of currently-unspent UTXOs on the active chain**.
 
-This input is cheap to derive from existing data. Under the per-block available-UTXO bitfield model (ADR-016), every active-chain block already carries a bitfield whose set bits identify its still-unspent outputs. The active-chain-wide unspent UTXO count is therefore the sum of set bits across the active-window blocks — an `O(W)` popcount-based computation against state the module already maintains.
+This input is cheap to derive from existing data. Under the per-block available-UTXO bitfield model (ADR-016), every active-chain block already carries a bitfield whose set bits identify its still-unspent outputs. The active-chain-wide unspent UTXO count is therefore the sum of set bits across the active-chain-window blocks — an `O(W)` popcount-based computation against state the module already maintains.
 
 With this value available, the configuration content can specify a fee curve rather than a fixed value. The `configuration_module`’s mini-VM already evaluates bytecode that reads chain-info through `GETCHAININFO`, as a size-dependent **registration price** does with the registered-node count (chain-info 1). The custodian fee would follow the same pattern: no accessor change, the same VM semantics, the same fall-back-to-default behavior when a chain-config payload omits the parameter.
 
@@ -353,7 +353,7 @@ Part IV defines a two-block genesis model:
 - **Block #0** is a transaction block created by node `#0`, containing node `#0` registration and an initial self-transfer representing the initial currency.
 - **Block #1** is the chain configuration block, also created by node `#0`.
 
-Genesis is a local `initiateGenesis` command available only to node #0; it fixes the initial currency in block #0 (not in the configuration), durably locks the configuration and enters ready directly ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
+Genesis is a local `initiateGenesis` command available only to node #0; it fixes the initial currency in block #0 (not in the configuration), durably locks the configuration and enters Ready directly ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
 Conceptually, this means MoonBlokz does not begin from a purely symbolic genesis. It begins from the smallest chain state that can bring the system into normal operation.
 
@@ -394,7 +394,7 @@ The conceptual claim of the series is that these are practical compromises requi
 
 ## Selective Forgetting of Non-Active Branches
 
-Bounded storage limits not only the active chain window but also how many non-active branches can be preserved in parallel.
+Bounded storage limits not only the active-chain window but also how many non-active branches can be preserved in parallel.
 
 MoonBlokz therefore forgets some branches deliberately: under capacity pressure the node evicts exactly one side branch — the one with the lowest branch value, with deterministic tie-breaks — and never active-chain blocks ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). An evicted branch is not thereby proven invalid.
 
@@ -402,13 +402,13 @@ The MoonBlokz block-tree is therefore not a full immutable historical forest. It
 
 ## Immutable but Late-Validated Chain Configuration
 
-Chain configuration is immutable for the lifetime of the chain, yet committed in stages. Its node #0 signature is checked at intake. In collecting state the first acceptable configuration is loaded only tentatively, and checks derived from it cannot yet invalidate blocks. At the processing→ready transition it is durably locked once, after which any differing chain-config block is silently discarded ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR7, FR8, FR9, FR17; [Configuration Module Specification](./moonblokz-configuration-specification.md) §8).
+Chain configuration is immutable for the lifetime of the chain, yet committed in stages. Its node #0 signature is checked at intake. In Collecting phase the first acceptable configuration is loaded only tentatively, and checks derived from it cannot yet invalidate blocks. At the Processing→Ready transition it is durably locked once, after which any differing chain-config block is silently discarded ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR7, FR8, FR9, FR17; [Configuration Module Specification](./moonblokz-configuration-specification.md) §8).
 
 This is another example of MoonBlokz favoring staged reconstruction over instant complete understanding.
 
 ## Local Query Surface as a Product Boundary
 
-The local side of the blockchain module is not only for debugging or maintenance; it is also the foundation of a future payment-facing interface. It answers only from the active chain and the mempool: transaction status (Unknown, In-mempool, or Confirmed with active-chain depth), node balance with optional depth, address UTXOs, and active-chain block retrieval. Outside ready state it reports not-ready ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR1, FR40–FR42).
+The local side of the blockchain module is not only for debugging or maintenance; it is also the foundation of a future payment-facing interface. It answers only from the active chain and the mempool: transaction status (Unknown, In-mempool, or Confirmed with active-chain depth), node balance with optional depth, address UTXOs, and active-chain block retrieval. Outside Ready phase it reports not-ready ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR1, FR40–FR42).
 
 This keeps the internal block-tree and staged-validation complexity inside the blockchain module while still exposing a useful operational truth surface to higher-level local consumers.
 
@@ -416,7 +416,7 @@ This keeps the internal block-tree and staged-validation complexity inside the b
 
 The main conceptual limitation of `snake_chain` is that resynchronization works only while separated nodes still share some common block history with the active chain.
 
-If a node is disconnected so long that the entire active chain window moves past the last shared block, then:
+If a node is disconnected so long that the entire active-chain window moves past the last shared block, then:
 
 - the node can no longer resynchronize,
 - and the network suffers a permanent fork relative to that node’s history.
@@ -425,7 +425,7 @@ This is one of the most important conceptual boundaries in the current MoonBlokz
 
 ## Long-Disconnect Recovery (Post-MVP Concept)
 
-This section captures a concept for partial recovery from long-disconnect states, beyond what the MVP currently supports. The MVP keeps long-disconnect resynchronization out of scope: a node that detects the long-disconnect condition (an incoming block whose sequence is so far ahead that the active chain window cannot be bridged by ordinary parent recovery) today only emits a diagnostic log entry, and external operator intervention is the only recovery path. For deployments where occasional long disconnects are expected as normal operating conditions, a chain-internal recovery path would substantially reduce operator burden.
+This section captures a concept for partial recovery from long-disconnect states, beyond what the MVP currently supports. The MVP keeps long-disconnect resynchronization out of scope: a node that detects the long-disconnect condition (an incoming block whose sequence is so far ahead that the active-chain window cannot be bridged by ordinary parent recovery) today only emits a diagnostic log entry, and external operator intervention is the only recovery path. For deployments where occasional long disconnects are expected as normal operating conditions, a chain-internal recovery path would substantially reduce operator burden.
 
 The concept here is intentionally pre-design: it captures the operating idea and the questions a post-MVP requirement and architecture pass must answer. It does not change any MVP-scope requirement.
 
@@ -439,32 +439,32 @@ This is a partial-coverage trust model by construction. The further the local ac
 
 The proposed mechanism works, at a conceptual level only, as follows:
 
-1. **Watcher activation.** In ready state, when an incoming block’s sequence is too far ahead to be bridged by ordinary parent recovery (matching the existing long-disconnect detection condition), the node activates an internal long-disconnect watcher. Normal ready-state operation on the local active chain continues unchanged during watcher activity; the watcher is purely additive observation.
-2. **Anchor capture.** The watcher counts consecutive incoming too-new blocks. After observing `n` of them (where `n` is a chain-config parameter), the watcher retains the `n`-th observed block as a **recovery anchor** in a dedicated single-slot recovery state outside the regular block-tree, so that the anchor is not subject to capacity-pressure eviction.
-3. **Subgroup determination.** The node forms a **recovery subgroup** of `m` known active-chain nodes (where `m` is a chain-config parameter). Subgroup membership is derived from a deterministic ordering whose seed combines the local node’s private PRNG state (initialized from the node’s private key) with the anchor’s sequence. This pattern echoes the approval-subgroup approach of ADR-015 but uses a private rather than a public seed: the recovery subgroup is the requester’s own private querying decision rather than a globally verifiable consensus selection, so external verifiability of the choice is traded for external unpredictability of who will be queried.
+1. **Watcher activation.** In Ready phase, when an incoming block’s sequence is too far ahead to be bridged by ordinary parent recovery (matching the existing long-disconnect detection condition), the node activates an internal long-disconnect watcher. Normal Ready-phase operation on the local active chain continues unchanged during watcher activity; the watcher is purely additive observation.
+2. **Anchor capture.** The watcher counts consecutive incoming too-new blocks. After observing a configured number of them (a chain-configuration parameter), the watcher retains the last of them as a **recovery anchor** in a dedicated single-slot recovery state outside the regular block-tree, so that the anchor is not subject to capacity-pressure eviction.
+3. **Subgroup determination.** The node forms a **recovery subgroup** of known active-chain nodes, its size a chain-configuration parameter. Subgroup membership is derived from a deterministic ordering whose seed combines the local node’s private random stream (derived from its node seed) with the anchor’s sequence. This pattern echoes the approval-subgroup approach of ADR-015 but uses a private rather than a public seed: the recovery subgroup is the requester’s own private querying decision rather than a globally verifiable consensus selection, so external verifiability of the choice is traded for external unpredictability of who will be queried.
 4. **Authentication request.** The node emits a recovery-request message carrying the anchor’s sequence, its hash, and the subgroup member identifiers. The message propagates through the radio layer’s existing relay pipeline like any other blockchain message.
 5. **Confirmation response.** A subgroup member that receives the request checks whether the requested `(sequence, hash)` matches a block in its own active chain. If it does, the member emits a confirmation message signed over the `(sequence, hash)` value.
-6. **Majority-confirmation outcome.** When the requesting node has collected confirmation messages from at least `50 % + 1` of the subgroup, it deletes its stored blocks, saves the recovery anchor as the only retained block, and transitions back into collecting state. The ordinary collecting → processing → ready lifecycle then re-establishes operational state against the anchor.
+6. **Majority-confirmation outcome.** When the requesting node has collected confirmation messages from at least `50 % + 1` of the subgroup, it deletes its stored blocks, saves the recovery anchor as the only retained block, and transitions back into Collecting phase. The ordinary Collecting → Processing → Ready lifecycle then re-establishes operational state against the anchor.
 7. **Retry on insufficient confirmations.** If insufficient confirmations are received, the watcher waits until another `n` consecutive too-new blocks have been observed and retries against the newly-arrived anchor sequence, which yields a fresh subgroup through the changed PRNG-plus-sequence seed.
 
 ### Fit with existing structural decisions
 
 The concept aligns with several decisions that are already part of the MVP model:
 
-- The `ready → collecting → processing → ready` re-entry path uses the lifecycle already specified by the chain lifecycle and recovery requirements; no new lifecycle state is introduced.
+- The `Ready → Collecting → Processing → Ready` re-entry path uses the lifecycle already specified by the chain lifecycle and recovery requirements; no new lifecycle phase is introduced.
 - The subgroup-based authentication pattern reuses the conceptual approach of the approval-subgroup mechanism (ADR-015).
 - The trust-from-known-participants idea is consistent with how accumulated-vote-based creator selection and approval evidence already work.
-- “The recovered chain must still be the same chain” follows naturally from the set-once chain-configuration lock: a recovery anchor whose chain belongs to a different chain-config will fail the durable-lock match check during the subsequent processing → ready transition, which is the correct behavior under the existing “no cross-chain merging” boundary.
+- “The recovered chain must still be the same chain” follows naturally from the set-once chain-configuration lock: a recovery anchor whose chain belongs to a different chain-config will fail the durable-lock match check during the subsequent Processing → Ready transition, which is the correct behavior under the existing “no cross-chain merging” boundary.
 
 ### Open questions for the post-MVP design
 
 The concept introduces tensions that a post-MVP requirement and ADR pass must resolve; they are tracked as OG-006 in the [Open Gaps Register](./moonblokz-open-gaps-register.md). They are deliberately left open here:
 
-1. **Modification of the current long-disconnect intake behavior.** The current ready-state rule discards too-new blocks entirely. The watcher concept requires retaining at least the recovery anchor outside the regular block-tree, so the intake rule for too-new blocks needs an explicit watcher-mode exception.
+1. **Modification of the current long-disconnect intake behavior.** The current Ready-phase rule discards too-new blocks entirely. The watcher concept requires retaining at least the recovery anchor outside the regular block-tree, so the intake rule for too-new blocks needs an explicit watcher-mode exception.
 2. **Same-chain-only recovery as an explicit boundary.** The concept recovers only from a disconnect on the same chain (same locked chain-configuration content). Cross-chain merging remains out of scope, as in the MVP; the post-MVP wording must state this explicitly so the durable-lock failure path is treated as expected behavior rather than as a recovery defect.
 3. **Stale-subgroup probabilistic coverage.** The longer the disconnect, the more likely it is that subgroup members are no longer reachable. Deployment guidance must communicate that the recovery is “wide but not universal”, and the post-MVP design must decide how many retries are reasonable before the watcher gives up.
 4. **Private vs. public subgroup seed.** Using a private PRNG seed (derived from the requester’s private key) is intentional: external attackers cannot pre-position colluding subgroup members because they cannot predict who will be queried. The trade-off is that the subgroup choice is not externally verifiable. This is acceptable because the subgroup is a private querying decision rather than a consensus input. The contrast with the public-seed approval-subgroup of ADR-015 must be made explicit in a future ADR so that the two patterns are not conflated.
-5. **Counter semantics for “n consecutive too-new blocks”.** The precise definition of consecutive — arrival order vs. distinct sequences, reset behavior when a non-too-new arrival interleaves, treatment of duplicate retransmissions, treatment of fork siblings at the same sequence — is left for post-MVP refinement.
+5. **Counter semantics for “n consecutive too-new blocks”.** The precise definition of consecutive — arrival order vs. distinct sequences, reset behavior when a non-too-new arrival interleaves, treatment of duplicate retransmissions, treatment of sibling blocks at the same sequence — is left for post-MVP refinement.
 6. **Confirmation-collection mechanics.** Timeout vs. count-bounded waiting, deduplication of confirmations by signer node identifier, partial-confirmation carry-over across retries, and the choice between aggregated and individual signatures (the existing aggregated-evidence pattern is a natural candidate) are all post-MVP design choices.
 7. **Order of operations: confirm before delete.** The subgroup-selection input depends on the node’s current active chain. Deletion of stored blocks must therefore happen only after the `50 % + 1` confirmations have been processed, so that the trust basis remains available until the recovery is committed.
 8. **Retry mechanics.** The proposed retry on each subsequent batch of `n` too-new blocks yields a fresh subgroup through the changed seed. Whether partially-collected confirmations carry over between retries, and how the watcher chooses between waiting longer with the current anchor and rolling forward to a new anchor, is left for post-MVP design.
@@ -478,9 +478,9 @@ This section captures only the conceptual idea and the open questions. It is not
 
 ## Processing as a Concurrent-Ingestion State (Post-MVP Concept)
 
-This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in processing are preserved but are not claimed finally valid.
+This section captures a concept for promoting **processing** from a transient transition to a first-class operating state that keeps ingesting blocks while it runs, beyond what the MVP supports. In the MVP model, processing is a transient reconstruct-and-validate pass rather than a resting phase (see [Operational Lifecycle Phases](#operational-lifecycle-phases)): it runs as a single forward pass that is not resumable across restarts ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3 / FR59), and on any contradiction it falls back to the Collecting phase under FR5 atomic recovery. Blocks that arrive while the node is in Processing are preserved but are not claimed finally valid.
 
-On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the collecting and ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
+On RP2040-class hardware, reconstruct-and-validate of a long candidate chain can be slow. If that pass behaves as a blocking transition, a slow reconstruction extends the window during which the node cannot advance and complicates keeping up with concurrently arriving blocks. Making processing a real operating state — one that continues to accept and store incoming blocks while the reconstruction proceeds, on equal footing with the Collecting and Ready phases — lets a node stay abreast of network activity even when its own reconstruction takes a long time. Under this concept the lifecycle becomes a genuine three-state model (**collecting**, **processing**, **ready**) rather than two phases joined by a single processing transition.
 
 The concept here is intentionally pre-design: it captures the operating idea and the questions a post-MVP requirement and architecture pass must answer. It does not change any MVP-scope requirement.
 
@@ -490,7 +490,7 @@ The proposed mechanism keeps the reconstruct-and-validate work running against a
 
 - incoming blocks are parsed, stored, and connected to known ancestry during processing, exactly as the existing [staged validation](#staged-validation) model already allows, instead of being merely held pending completion of the pass;
 - the reconstruction pass targets a specific candidate chain captured when processing begins, so that its forward traversal remains well-defined even as new blocks arrive;
-- when the pass completes successfully the node promotes to ready; when it fails it falls back to collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next collecting round rather than being discarded with the failed working set.
+- when the pass completes successfully the node promotes to Ready; when it fails it falls back to Collecting under the existing atomic-recovery rule, and the blocks ingested concurrently remain available to the next Collecting round rather than being discarded with the failed working set.
 
 ### Fit with existing structural decisions
 
@@ -498,14 +498,14 @@ The concept aligns with several ideas already part of the MVP model:
 
 - Staged validation ([Staged Validation](#staged-validation)) already separates parse/store/connect from full semantic validation, so concurrent intake during processing reuses an existing conceptual seam rather than introducing a new one.
 - The two operational phases and the processing transition are already named states in the lifecycle; the concept promotes the transition to a peer state without inventing a new vocabulary.
-- Active-chain-centered query semantics (ADR-008) still define what the node may answer; a processing node continues to have no promoted ready active chain until the pass completes.
+- Active-chain-centered query semantics (ADR-008) still define what the node may answer; a processing node continues to have no promoted Ready active chain until the pass completes.
 
 ### Open questions for the post-MVP design
 
 The concept introduces tensions that a post-MVP requirement and ADR pass must resolve; they are tracked as OG-007 in the [Open Gaps Register](./moonblokz-open-gaps-register.md). They are deliberately left open here:
 
-1. **Non-resumability contract.** The current pass is a single forward pass that is not resumable across restarts (FR3 / FR59). A concurrent-ingestion processing state must decide whether the reconstruction pass stays atomic-and-non-resumable while only intake runs alongside it, or whether processing itself becomes interruptible and must define resume semantics. This directly affects FR3 / FR59 and must be reconciled with them.
-2. **Atomic-recovery scope on failure.** FR5 atomic recovery today discards the forward-traversal working set in full on any contradiction. The design must define precisely which state is rolled back and which concurrently-ingested blocks survive into the fallback collecting round, so that recovery stays atomic without throwing away independently-valid intake.
+1. **Non-resumability contract.** The current pass is a single forward pass that is not resumable across restarts (FR3 / FR59). A concurrent-ingestion Processing phase must decide whether the reconstruction pass stays atomic-and-non-resumable while only intake runs alongside it, or whether processing itself becomes interruptible and must define resume semantics. This directly affects FR3 / FR59 and must be reconciled with them.
+2. **Atomic-recovery scope on failure.** FR5 atomic recovery today discards the forward-traversal working set in full on any contradiction. The design must define precisely which state is rolled back and which concurrently-ingested blocks survive into the fallback Collecting round, so that recovery stays atomic without throwing away independently-valid intake.
 3. **Candidate stability vs. re-targeting.** Blocks arriving during processing may extend or reveal a stronger candidate branch than the one the pass is reconstructing. The design must decide whether the in-flight pass completes against its pinned candidate and re-evaluates afterward, or whether it is abandoned and re-targeted mid-pass, and how either choice preserves replay determinism.
 4. **Bounded-storage interaction.** Concurrent intake competes with the reconstruction working set for bounded storage and RAM. The design must define how capacity-pressure eviction (and the reconstruction working set’s own footprint) behave while both proceed, so that intake during processing cannot starve or corrupt the pass.
 5. **Lifecycle-model reconciliation.** Promoting processing to a first-class state changes the “two phases joined by a processing transition” model — stated in the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 and echoed across the concept and algorithm documents — into a three-state model. The post-MVP wording must update the authoritative lifecycle contract and reconcile every restatement of the two-phase framing in the same change.

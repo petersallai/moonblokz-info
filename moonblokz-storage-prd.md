@@ -4,7 +4,7 @@
 
 This document is the **authoritative source** for the `moonblokz-storage` library's functional requirements (FR1–FR54) and Non-Functional Requirements (NFR1–NFR20) as referenced throughout the rest of the MoonBlokz knowledge base.
 
-When other storage knowledge-base files (concept, algorithm, implementation) cite an FR or NFR by number, the canonical wording of that requirement lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the user.
+When other storage knowledge-base files (concept, algorithm, implementation) cite an FR or NFR by number, the canonical wording of that requirement lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the Project Lead.
 
 ## Provenance
 
@@ -41,7 +41,7 @@ The product is designed for MoonBlokz chain/runtime integration logic rather tha
 
 ### What Makes This Special
 
-This is blockchain-specific embedded storage, not generic embedded persistence. It is intentionally aligned to MoonBlokz runtime semantics: deterministic indexed access, verified reads, control-plane metadata persistence, and strict separation of concerns where storage owns persistence/integrity mechanics and chain logic owns chain-policy decisions (for example pruning and retention strategy).
+This is blockchain-specific embedded storage, not generic embedded persistence. It is intentionally aligned to MoonBlokz runtime semantics: deterministic indexed access, verified reads, control-plane metadata persistence, and strict separation of concerns where storage owns persistence/integrity mechanics and chain logic owns chain-policy decisions (for example eviction and retention strategy).
 
 The core differentiator is that no existing generic embedded storage implementation directly satisfies these blockchain data semantics under MoonBlokz constraints. The library therefore provides a domain-fit foundation that enables reliable operation now (RP2040) while preserving backend portability for future hardware targets.
 
@@ -75,7 +75,7 @@ Value proposition: MoonBlokz Storage gives constrained microcontrollers determin
 - Read path always enforces hash verification before returning block data.
 - Storage addressing is deterministic through `storage_index -> flash address`.
 - Partial/invalid write effects are detected on subsequent read/startup and returned as explicit errors to chain logic.
-- Storage remains policy-agnostic (no pruning/retention ownership in storage layer).
+- Storage remains policy-agnostic (no eviction/retention ownership in storage layer).
 - Implementation respects `no_std`, synchronous API behavior, and bounded-memory design expectations.
 
 ### Measurable Outcomes
@@ -198,7 +198,7 @@ The journeys reveal required capability areas:
 - Compatibility constraints: runtime constants from the binary must be checked against persisted size fields and return explicit errors on mismatch.
 - Layout constraints: control-plane replicas are stored at the beginning of storage space (`data_storage_start_address` onward), and block storage begins after reserved control-plane pages.
 - RP2040 fit constraint: control-plane data (including reserved chain-config block space) must fit in one flash page per replica with compile-time enforcement; the RP2040 backend therefore holds a block capacity of at most 3949 B, so a larger build tier does not compile on it.
-- Responsibility constraints: storage must not perform chain-policy actions (no implicit pruning/retention behavior).
+- Responsibility constraints: storage must not perform chain-policy actions (no implicit eviction/retention behavior).
 - Simplicity-first constraints: prefer the simplest implementation that satisfies the contract; avoid unnecessary abstractions, derives, defaults, helper layers, and optional features that increase CPU/RAM/flash usage.
 
 ### Integration Requirements

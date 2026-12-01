@@ -113,7 +113,7 @@ Content is malformed — and its chain-config block is rejected as exact evidenc
 8. a bytecode value appears under a parameter marked literal-only;
 9. an acceptance check of §6 fails.
 
-**Unknown keys are rejected, not skipped.** The consequence is deliberate and must be stated where operators can find it: the content of a chain's configuration defines the minimum firmware capability required to participate in that chain. A node whose firmware predates a key used by the chain will never converge — it rejects every chain-config block and stays in collecting state. This is preferable to the alternative, in which the older node silently substitutes its own default for the unknown parameter and validates against different values than the rest of the network — a consensus split that produces no error anywhere. To keep the failure diagnosable rather than mute, rejection on an unallocated key is logged distinguishably from other rejections (`chain-config-unknown-key`, carrying the offending key byte), so an operator sees *the node is out of date*, not *a bad block arrived*.
+**Unknown keys are rejected, not skipped.** The consequence is deliberate and must be stated where operators can find it: the content of a chain's configuration defines the minimum firmware capability required to participate in that chain. A node whose firmware predates a key used by the chain will never converge — it rejects every chain-config block and stays in Collecting phase. This is preferable to the alternative, in which the older node silently substitutes its own default for the unknown parameter and validates against different values than the rest of the network — a consensus split that produces no error anywhere. To keep the failure diagnosable rather than mute, rejection on an unallocated key is logged distinguishably from other rejections (`chain-config-unknown-key`, carrying the offending key byte), so an operator sees *the node is out of date*, not *a bad block arrived*.
 
 ---
 
@@ -130,12 +130,12 @@ Value-form column: `L` = literal only; `L/B` = literal or bytecode. **Parameters
 | ID | Parameter | Type | Width | Default | Form | Notes |
 |---:|---|---|---:|---|:--:|---|
 | 1 | `inter_block_interval_ms` | u32 | 4 | 900_000 | L/B | FR45 (b); also the FR9 pacing wait and part of the FR47 grace origin. Default raised from 60 s by DEC-186: 18 × 0.8 rounded up, so that about one transaction per minute fills a block to the 80 % threshold |
-| 2 | `grace_period_window_ms` | u32 | 4 | 240_000 | L/B | FR47: the delay of the first grace expiry after the expected creation time `E` (BC-FR47, DEC-186); later expiries follow ID 31 (DEC-203). Default raised from 30 s by DEC-183, above the verification-inclusive normal-block `t₉₀` (about 1.5–3.4 min, system constraints §2.1) |
+| 2 | `grace_period_window_ms` | u32 | 4 | 240_000 | L/B | FR47: the delay of the first grace expiry after the expected creation time `t_exp` (BC-FR47, DEC-186); later expiries follow ID 31 (DEC-203). Default raised from 30 s by DEC-183, above the verification-inclusive normal-block `t₉₀` (about 1.5–3.4 min, system constraints §2.1) |
 | 3 | `block_size_limit` | u32 | 4 | 2016 | L | Bound-checked, §6: `HEADER_SIZE` < value (check 10, universal; the build's `HEADER_SIZE`, 122 / 106 / 154 B per scheme, which check 19 makes the chain's) and value ≤ `BuildLimits::block_size_max`, the build's `MAX_BLOCK_SIZE` (check 5, a build capacity) |
 | 4 | `max_block_utxo_output` | u16 | 2 | 32 | L | Bound-checked, §6 (`1 ≤ value ≤ AVAILABLE_UTXO_BYTES · 8`). Default 32 (was 255; DEC-318): a 2016 B block holds at most about 45 UTXO outputs with Schnorr (41 B each), about 33 with `bls-min-pk` and 17 with `bls-min-sig`, and the reference node builds size the bitfield for 32 |
 | 5 | `mining_reward` | u32 | 4 | 0 | L/B | FR36 (a); FR6 requires a block's `mined_amount` header field to equal it. Width matches the header field. Registered as a data row by Story 6.4 (DEC-217); its accessor and the FR6 check are Story 7.2's |
 | 6 | `vote_scale` | u16 (non-zero) | 2 | 1000 | L/B | FR37; zero is invalid, enforced at resolution |
-| 7 | `vote_interest` | u8 | 1 | 100 | L/B | FR37. The ratio to `vote_scale` sets the per-block interest (100 / 1000 = 10 %). Default raised from 5 to 50 by DEC-176 and to 100 by DEC-343: the protection threshold `N·vi/vs ≳ 5` is then about 50 nodes, which covers the expected 30–250-node community networks; a smaller network may declare more, up to 255, and over-declaring costs only a few points of vote steering. `config-encoder` warns when `vote_interest / vote_scale` is below 5 % (DEC-179) |
+| 7 | `vote_interest` | u8 | 1 | 100 | L/B | FR37. The ratio to `vote_scale` sets the per-block interest (100 / 1000 = 10 %). Default raised from 5 to 50 by DEC-176 and to 100 by DEC-343: the protection threshold `N·vote_interest/vote_scale ≳ 5` is then about 50 nodes, which covers the expected 30–250-node community networks; a smaller network may declare more, up to 255, and over-declaring costs only a few points of vote steering. `config-encoder` warns when `vote_interest / vote_scale` is below 5 % (DEC-179) |
 | 8 | `parent_recovery_per_head_retry_interval_ms` | u32 | 4 | 120_000 | L/B | FR19 / FR46 |
 | 9 | `parent_recovery_min_emit_interval_ms` | u32 | 4 | 10_000 | L/B | FR46 |
 | 10 | `required_support` | u8 | 1 | 40 | L | Bound-checked, §6 checks 2–3 (`1 ≤ value ≤ MAX_AGGREGATED_SIGNATURES`); the ceiling is per-build, so literal-only (§6 kind 2). The cap of the effective approval threshold `r_eff` (BC-FR12, DEC-172) |
@@ -149,7 +149,7 @@ Value-form column: `L` = literal only; `L/B` = literal or bytecode. **Parameters
 | 27 | `deviation_replay_insertion_delay_ms` | u32 | 4 | 300_000 | L/B | FR29 pacing |
 | 28 | `replay_block_reward` | u64 | 8 | 100 | L | FR36 (c). Literal-only since DEC-341 (was `L/B`): the per-block step credits it as an amount, which cannot be skipped where a chain-info read declines (§4.6 rule 5); a program reading no chain-info is a constant a literal states equally. The configuration crate pins it with a compile-time list of applied-amount parameters (`APPLIED_AMOUNT_IDS`) |
 | 30 | `verification_horizon` | u32 | 4 | 50 | L | `H` (FR58), `1 ≤ H < W`, `H ≥ 3` dividing `W`; bound-checked, §6 checks 14–16 and 21 (16 against the caller's `BuildLimits`) |
-| 31 | `grace_period_step_ms` | u32 | 4 | 900_000 | L/B | FR47: the step between later grace expiries; the `k`-th fires at `E + g + (k − 1) · step` (DEC-203). Default 15 minutes, about one `r = 40` approval round from the deviation's receipt (system constraints §2.1), so the next rank is admitted after a pending evidence has typically arrived. Registered as a data row by Story 6.15; its accessor is Story 8.5's |
+| 31 | `grace_period_step_ms` | u32 | 4 | 900_000 | L/B | FR47: the step between later grace expiries; the `k`-th fires at `t_exp + grace_period_window_ms + (k − 1) · grace_period_step_ms` (DEC-203). Default 15 minutes, about one `r = 40` approval round from the deviation's receipt (system constraints §2.1), so the next rank is admitted after a pending approval evidence has typically arrived. Registered as a data row by Story 6.15; its accessor is Story 8.5's |
 | 32 | `max_node_count` | u32 | 4 | 1000 | L | The network's node cap: a registration's `new_node_id` and a balance block's `max_node_id` must lie below it (BC-FR6, BC-FR50). Bound-checked, §6 checks 17–18 (`1 ≤ value ≤ BuildLimits::node_count_max`, the build's `MAX_NODES`). Default 1000, the reference build's `MAX_NODES` |
 | 33 | `signature_scheme` | u8 | 1 | 0 | L | The chain's signature scheme: 0 `schnorr`, 1 `bls-min-sig`, 2 `bls-min-pk`. Bound-checked, §6 check 19 (`value == BuildLimits::signature_scheme`, the build's scheme; an absent entry is checked through its default 0). Built in Story 6.17 (DEC-252) |
 
@@ -247,7 +247,7 @@ Two questions worth asking before allocating at all: does this value have to be 
 
 **Ratified by the Project Lead on 2026-08-19; the admission gate refined on 2026-08-31 and replaced on 2026-10-09. Implemented by Story 5.12, which allocates identifier 1 (the registered-node count); Story 7.6 allocates identifier 2 (the circulating currency).**
 
-Before this space a parameter computed from other parameters and from the arguments its caller supplied, and from nothing else. The extension gives a program a second, read-only source: quantities **derived from the chain itself** — the node-id watermark, per-node balance, later aggregates such as the average block fill of the active window.
+Before this space a parameter computed from other parameters and from the arguments its caller supplied, and from nothing else. The extension gives a program a second, read-only source: quantities **derived from the chain itself** — the node-id watermark, per-node balance, later aggregates such as the average block fill of the active-chain window.
 
 **What the argument path structurally could not do is the reason this exists.** Before 2026-10-09 an accessor's arity was a permanent property of its registry entry, chosen by the build rather than by the chain, and two consequences followed. An **argument-less parameter could never become chain-dependent at all**: its caller passed nothing, a program read only `ARG`s and other parameters, and the arity that would carry a chain-derived input could not be added afterwards without stranding every override already signed into a chain. And where an argument *was* declared, the build had already chosen which chain-derived quantity every chain of that build might use — a chain that wanted a different one could not express it at any price. Pushing inputs also inverted FR56's own division of labour: the caller would have had to compute and pass, at every call site, whatever an arbitrary chain's program might turn out to read. The chain-info seam reverses the direction — the program pulls what it needs and the caller supplies only the evaluation anchor (rule 4 of this section) — and it is the same seam the post-MVP contract runtime needs (§13). Taken to its conclusion, the pull model left accessor arguments nothing to do, and on 2026-10-09 they were removed: parameters take no arguments at all (§4.5).
 
@@ -260,25 +260,25 @@ It is a **separate space** from the parameter registry, reached by a second host
 - **The cost profiles differ** (rule 1 of this section, below).
 - **The determinism arguments differ**, which is the substantive part.
 
-**Why chain-info divergence is safe where fallback divergence is not.** These two look alike and are not. When two nodes on the *same* chain, at the *same* position, resolve one parameter to different values — one reaching the code-baked default, the other the fallback literal — nothing in the protocol resolves the disagreement: there is no error on either side and no fork to reconcile. That is why §4.5 rule 4's middle row exists at all. A chain-info value behaves differently: two nodes compute different values because they hold different active chains, and every decision taken from the value lands **on that chain**, so each node that accepts that chain reaches that same value. The disagreement is a fork, and FR21 branch selection with FR23 reconciliation already resolves forks. Cross-node equality at a given wall-clock moment was never the requirement; being a function of the chain is.
+**Why chain-info divergence is safe where fallback divergence is not.** These two look alike and are not. When two nodes on the *same* chain, at the *same* position, resolve one parameter to different values — one reaching the code-baked default, the other the fallback literal — nothing in the protocol resolves the disagreement: there is no error on either side and no branch to reconcile. That is why §4.5 rule 4's middle row exists at all. A chain-info value behaves differently: two nodes compute different values because they hold different active chains, and every decision taken from the value lands **on that chain**, so each node that accepts that chain reaches that same value. The disagreement is a chain divergence, and FR21 branch selection with FR23 reconciliation already resolves it. Cross-node equality at a given wall-clock moment was never the requirement; being a function of the chain is.
 
 **1. A chain-info value must be a function of the active chain alone — and the mempool is excluded.** That is the admission criterion, and it is the whole of it: any quantity a node can derive from the chain it has accepted qualifies, because every node that accepts that chain derives the same value from it. The FR34 derived projections — per-node balance, accumulated vote, public-key mapping, node-id watermark, per-node seed-source sequence, the block-navigation and UTXO cache — are the subset that satisfies the criterion *with no new machinery*, which is why allocation starts there: FR35 updates all of it on exactly two triggers, forward extension and chain-switch reconciliation, so the read is a field read rather than a scan and a program cannot multiply its fuel cost by the window length on the validation path; and FR23 guarantees each projection is per-block reversible, so the value is reproducible during reconciliation. A quantity that is a function of the chain but is not yet a projection is admissible too, at the price rule 3 names. FR23 counts the **mempool** among the projections because it is mutated in the same walk — it is nonetheless node-local, never converges, and is no chain-info source. §7.5's prohibition stands unchanged for everything the criterion excludes. *(Ratified by the Project Lead on 2026-08-31.)*
 
 **2. Raw block content is readable only within the `W` window, never in the FR58 verification horizon.** Projections may summarize the whole chain, because FR35 maintains them from inside `W`; raw block content stops at `W`. The rule was derived from rule 1 while `H` was chosen per node: a horizon read was then a function of the chain *and of local `H`*, a divergence that is not fork-expressible. Since 2026-10-22 `H` is chain configuration (ID 30), so that derivation no longer holds; the restriction stands until the Project Lead decides whether horizon content may be read (O-027).
 
-**3. A projection that chain-info needs must carry its FR23 inverse. How it carries it follows from the aggregate, not from a rule here.** The average block fill is the worked example: a running sum of active-window block sizes, adding the applied block and subtracting the block leaving the window. Its rollback needs the blocks re-entering the window, and those are available by construction — FR58's switch bound `D ≥ S_head − H + 1` is the same statement as *rollback depth ≤ `H`*, so the re-entering blocks are exactly the horizon's `H` most recent entries, and FR57 never evicts them; ready state has no other switch path. Another aggregate may instead need a **post-state snapshot field** in the block — FR23 explicitly contemplates such fields and the evidence block's `supporter_vote_sum` is the precedent — but that is a property of the aggregate, not a general prescription.
+**3. A projection that chain-info needs must carry its FR23 inverse. How it carries it follows from the aggregate, not from a rule here.** The average block fill is the worked example: a running sum of active-chain-window block sizes, adding the applied block and subtracting the block leaving the window. Its undo needs the blocks re-entering the window, and those are available by construction — FR58's switch bound `D ≥ S_head − H + 1` is the same statement as *undo depth ≤ `H`*, so the re-entering blocks are exactly the horizon's `H` most recent entries, and FR57 never evicts them; Ready phase has no other switch path. Another aggregate may instead need a **post-state snapshot field** in the block — FR23 explicitly contemplates such fields and the approval evidence block's `supporter_vote_sum` is the precedent — but that is a property of the aggregate, not a general prescription.
 
-**4. The chain-info source is bound at the handle, inside the FR35 application step.** The active-configuration handle of §5.2 already borrows the module and is acquired per use; it takes the chain-info source as well, so no accessor signature carries it and the caller states the evaluation context exactly once. It must be acquired **within** a per-block application step: there the projections stand at the applied block's pre-state, so the evaluation anchor needs no separate parameter and cannot be got wrong. A handle acquired before or after a reconciliation walk would read a state that belongs to no single block. This governs every consumer that judges a block; a consumer that runs outside any block application step — the scheduler, which judges nothing — binds at the active head's post-state instead (rule 5). FR14 intake judges a transaction for the next block: it binds at the active head's post-state, which is exactly block `h + 1`'s pre-state, and runs the per-block step for `h + 1` there (DEC-350), so a transaction is judged under the values the next block will face.
+**4. The chain-info source is bound at the handle, inside the FR35 application step.** The active-configuration handle of §5.2 already borrows the module and is acquired per use; it takes the chain-info source as well, so no accessor signature carries it and the caller states the evaluation context exactly once. It must be acquired **within** a per-block application step: there the projections stand at the applied block's pre-state, so the evaluation anchor needs no separate parameter and cannot be got wrong. A handle acquired before or after a reconciliation walk would read a state that belongs to no single block. This governs every consumer that judges a block; a consumer that runs outside any block application step — the scheduler, which judges nothing — binds at the active head's post-state instead (rule 5). FR14 intake judges a transaction for the next block: it binds at the active head's post-state, which is exactly block `S_head + 1`'s pre-state, and runs the per-block step for `S_head + 1` there (DEC-350), so a transaction is judged under the values the next block will face.
 
 **5. Where a value is served (Project Lead, 2026-10-09).** The chain-info source answers only where its projection is complete and is a function of the chain; elsewhere it declines, and the reading program's tier falls through deterministically on every node.
 
-- **Ready.** Served. The head state is a function of the last `W` blocks alone — every registered node's latest seed source and every live UTXO lie inside the window (FR48–FR51) — so every Ready node **at the same head** sees the same value; nodes at different heads, or on competing branches, read different values, which is the fork-expressible case above. A consumer that runs outside a block application step (the scheduler) reads at the **active head's post-state**, and so does FR14 intake, whose step for `h + 1` starts there (rule 4).
+- **Ready.** Served. The head state is a function of the last `W` blocks alone — every registered node's latest seed source and every live UTXO lie inside the window (FR48–FR51) — so every Ready node **at the same head** sees the same value; nodes at different heads, or on different branches, read different values, which is the fork-expressible case above. A consumer that runs outside a block application step (the scheduler) reads at the **active head's post-state**, and so does FR14 intake, whose step for `S_head + 1` starts there (rule 4).
 - **Collecting / Processing.** Declined: there is no active chain.
 - **Inside the FR3 reconstruction pass.** A genesis-anchored pass is complete from block #0. A window-anchored pass is **not** complete at its intermediate positions — the state at a position `X` depended on blocks before `S_tail` whose replays land after `X` — and the source declines at **every** position of such a pass (DEC-340), rather than proving a completeness point per identifier; a consumer judging a historical block there must **skip** its chain-info-dependent check, trusting the block exactly as the pre-seed zone does, and must never evaluate it against a fallback value, which could reject a block the chain accepted.
 - **Side-block FR9 Tier 2.** Declined: a side block's pre-state is not the head's, and no projection stands at it. A check whose resolution read a declined value is skipped there; the block is judged again, served, when a switch replays it (DEC-305).
 - **A call site with no anchor** — such as `vote_scale` / `vote_interest`, read once at the start of a pass — binds no source, so its programs decline identically on every node.
 
-Since Stories 6.0 and 6.3 the shared per-block step keeps a Ready node's projections at the head on every path — head extension, FR3 pass, chain-switch walk — so a served value follows the head (reconciled 2026-11-25; the earlier "per-node snapshot until Story 7.2" no longer holds). The consumers bound today are not consensus-relevant: the parent-recovery cadence, at the active head's post-state. Story 7.6 serves identifier 2 at every one of these sites — in Ready, in the per-block step's pre-state and in a genesis-anchored pass — by the same rule as identifier 1; a Ready entry whose recount fails re-enters collecting instead of serving a stale total (DEC-390). No consumer inside the blockchain reads it. Story 7.2 binds the first consensus-relevant ones inside the per-block step — `mining_reward` (ID 5) and `custodian_fee` (ID 23, the FR51 tail classification) — and the FR29 replay insertion delay (ID 27) at the active head's post-state (DEC-197), which the code reads unbound until then; Story 7.3 binds `registration_price` (ID 24) and the fee policy (IDs 25 / 26) to the same pre-state source (DEC-305), and at FR14 intake to the head's post-state (DEC-350). The source records whether it declined, because the resolved value cannot show it. `required_support` (ID 10) is literal-only and binds nothing.
+Since Stories 6.0 and 6.3 the shared per-block step keeps a Ready node's projections at the head on every path — head extension, FR3 pass, chain-switch walk — so a served value follows the head (reconciled 2026-11-25; the earlier "per-node snapshot until Story 7.2" no longer holds). The consumers bound today are not consensus-relevant: the parent-recovery cadence, at the active head's post-state. Story 7.6 serves identifier 2 at every one of these sites — in Ready, in the per-block step's pre-state and in a genesis-anchored pass — by the same rule as identifier 1; a Ready entry whose recount fails re-enters Collecting instead of serving a stale total (DEC-390). No consumer inside the blockchain reads it. Story 7.2 binds the first consensus-relevant ones inside the per-block step — `mining_reward` (ID 5) and `custodian_fee` (ID 23, the FR51 tail classification) — and the FR29 replay insertion delay (ID 27) at the active head's post-state (DEC-197), which the code reads unbound until then; Story 7.3 binds `registration_price` (ID 24) and the fee policy (IDs 25 / 26) to the same pre-state source (DEC-305), and at FR14 intake to the head's post-state (DEC-350). The source records whether it declined, because the resolved value cannot show it. `required_support` (ID 10) is literal-only and binds nothing.
 
 **Checks only, never amounts (DEC-340).** A consensus parameter resolved under a chain-info source inside the per-block step is consumed only by a **check** of a value the block carries — skipped where the source declined — and never as an **amount applied to state** (a credit, a debit, a mint): a declined read leaves an amount nothing correct to apply, and an amount cannot be skipped. A parameter the step applies as an amount is therefore literal-only — today `replay_block_reward` (ID 28, DEC-341) — and joins the configuration crate's `APPLIED_AMOUNT_IDS` list. `vote_scale` / `vote_interest` are applied amounts too, but they are never bound (the bullet above), so their programs decline identically on every node.
 
@@ -342,7 +342,7 @@ impl<'a> ActiveConfig<'a> {
 }
 ```
 
-`active_configuration()` returns `None` while no configuration is loaded, and a handle once one is — tentatively per FR8 during collecting state, or durably per FR54 at genesis and per FR8 at the ready transition. A caller that gets `None` cannot proceed with any configuration-derived work; the blockchain treats that as the signal that the corresponding staged-validation step (FR9) cannot yet be performed, and does not advance the affected block beyond the latest stage that needs no configuration-derived parameter.
+`active_configuration()` returns `None` while no configuration is loaded, and a handle once one is — tentatively per FR8 during Collecting phase, or durably per FR54 at genesis and per FR8 at the Ready transition. A caller that gets `None` cannot proceed with any configuration-derived work; the blockchain treats that as the signal that the corresponding staged-validation step (FR9) cannot yet be performed, and does not advance the affected block beyond the latest stage that needs no configuration-derived parameter.
 
 The handle **borrows** the module. That makes FR56's no-caching rule structural rather than a documented request: the handle cannot outlive the invocation that acquired it, and it cannot be held across any mutation of the configuration state. Accessors are called at the moment a value is needed and their results are not retained.
 
@@ -372,9 +372,9 @@ Three consequences worth stating, because each removes a failure mode rather tha
 
 1. `max_block_utxo_output ≤ BuildLimits::utxo_unspent_bits` — the per-block available-UTXO bitfield width the **caller** states (FR8). A content that omits the parameter is measured through its code-baked default, as for check 6. A larger value cannot be represented by that node's cache. The capacity is the blockchain's own const generic, passed to `ChainConfiguration::new`, so there is nothing here to pin to it and no window in which the two can disagree. The parameter is **two bytes wide for this bound's sake** (ratified 2026-08-19, and possible only because no chain exists yet — a declared width is permanent wire format, §4.5 rule 2): while it was one byte a declared literal could not exceed 255, so with a 256-bit width the check could never fail and the top of the range could never be used. Two bytes make the out-of-range case representable, which is what a kind-2 bound needs — the refusal path exists for the node whose cache is smaller than the chain demands, and refusing is the whole remedy.
 2. `required_support ≥ 1` (FR8) — otherwise ADR-015's `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` is 0 and `m = min(2·r_eff − 1, |A'|)` yields `m = -1`.
-3. `required_support ≤ MAX_AGGREGATED_SIGNATURES` for the active crypto backend ([ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md)). Only actually signing supporters enter the evidence block, so a larger requirement produces evidence this build could never aggregate or verify. The limit is per-build, so `required_support` is literal-only (kind 2 below). A content that omits the parameter is measured through its code-baked default (40), so a build whose ceiling is below 40 refuses a chain that keeps the default (DEC-173). *(Restored by the Project Lead on 2026-10-12, reversing the 2026-08-18 clamp to a chain-declared ceiling; built in Story 6.4.)*
+3. `required_support ≤ MAX_AGGREGATED_SIGNATURES` for the active crypto backend ([ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md)). Only actually signing supporters enter the approval evidence block, so a larger requirement produces approval evidence this build could never aggregate or verify. The limit is per-build, so `required_support` is literal-only (kind 2 below). A content that omits the parameter is measured through its code-baked default (40), so a build whose ceiling is below 40 refuses a chain that keeps the default (DEC-173). *(Restored by the Project Lead on 2026-10-12, reversing the 2026-08-18 clamp to a chain-declared ceiling; built in Story 6.4.)*
 4. `vote_scale ≠ 0` — it is the denominator of the FR37 anti-capture rule.
-5. `block_size_limit ≤ BuildLimits::block_size_max` — the block capacity the **caller** states, its build's `MAX_BLOCK_SIZE` (the `moonblokz-chain-types` size tier, DEC-220). Like check 1 it lives in `check_build_limit`, and a content that omits the parameter is measured through its code-baked default (2016): a build whose block capacity is smaller refuses a chain that leaves the limit undeclared. It was a universal check until 2026-11-10, when the block capacity became a property of each build (DEC-227). A block above the build's capacity is refused before intake and is never evidence (DEC-225).
+5. `block_size_limit ≤ BuildLimits::block_size_max` — the block capacity the **caller** states, its build's `MAX_BLOCK_SIZE` (the `moonblokz-chain-types` size tier, DEC-220). Like check 1 it lives in `check_build_limit`, and a content that omits the parameter is measured through its code-baked default (2016): a build whose block capacity is smaller refuses a chain that leaves the limit undeclared. It was a universal check until 2026-11-10, when the block capacity became a property of each build (DEC-227). A block above the build's capacity is refused before intake and is never exact evidence of invalidity (DEC-225).
 6. `active_chain_length ≤ BuildLimits::snake_chain_length_max` — the active-chain capacity the **caller** states, its own const generic. Like check 1 it lives in `check_build_limit`, so the resolution guard cannot reach it. A content that omits the parameter is measured through its code-baked default (500), because that is the window the chain will resolve: a build whose capacity is below the default refuses a chain that leaves `W` undeclared.
 7. `active_chain_length ≥ 1` — a window has to hold at least one block.
 8. *(withdrawn 2026-10-12)* The check on the chain-declared ceiling `max_aggregated_signatures` left with that parameter when check 3 was restored.
@@ -385,11 +385,11 @@ Three consequences worth stating, because each removes a failure mode rather tha
 13. `tx_fee_per_byte_min ≤ tx_fee_per_byte_max` — an invariant spanning two parameters, so it cannot be expressed as a per-parameter check. A parameter absent from the content contributes its code-baked default, because that is the value the chain will resolve for it.
 14. `verification_horizon ≥ 1` — at zero FR58 would admit no chain switch at all, not even to a sibling of the head, so two equal-height branches could never resolve.
 15. `verification_horizon < active_chain_length` — at `H = W`, FR58's switch bound `D ≥ S_head − H + 1` admits a common ancestor at `S_tail − 1`, a horizon block below the window, which the in-place walk cannot take: undoing the tail block would subtract a value the window's branch value never held, and the commit would leave the tail on a block that is not on the new chain. With `H < W`, `S_head − H ≥ S_tail`, so every switch FR58 admits has its common ancestor in the window; a chain with `W = 1` is therefore unacceptable (DEC-207, amending DEC-160's `H ≤ W`). Like 13 it spans two parameters, but both are literal-only, so acceptance sees exactly the values the chain resolves (a declared literal or the code-baked default) and the check is total rather than a diagnostic.
-16. `active_chain_length + 2 · verification_horizon ≤ BuildLimits::max_blocks` — the block-storage capacity the **caller** states, its own const generic `MAX_BLOCKS`: the window, the horizon, and one competing branch of depth `H` must fit (FR58). Like checks 1 and 6 it is acceptance-only, so the resolution guard cannot reach it, but because it spans two parameters it lives in an acceptance-only two-parameter check, `check_window_horizon`, beside `check_build_limit`, not in it, and it is measured on the declared-or-default values: a content that omits either parameter is measured through its code-baked default (500 + 2 · 50 = 600, the reference build's capacity). Check 15 is applied in the same place, on the same values.
+16. `active_chain_length + 2 · verification_horizon ≤ BuildLimits::max_blocks` — the block-storage capacity the **caller** states, its own const generic `MAX_BLOCKS`: the window, the horizon, and one side branch of depth `H` must fit (FR58). Like checks 1 and 6 it is acceptance-only, so the resolution guard cannot reach it, but because it spans two parameters it lives in an acceptance-only two-parameter check, `check_window_horizon`, beside `check_build_limit`, not in it, and it is measured on the declared-or-default values: a content that omits either parameter is measured through its code-baked default (500 + 2 · 50 = 600, the reference build's capacity). Check 15 is applied in the same place, on the same values.
 17. `max_node_count ≥ 1` — node 0, registered by block #0, exists on every chain, so a cap of zero admits no chain at all.
-18. `max_node_count ≤ BuildLimits::node_count_max` — the node capacity the **caller** states, its const generic `MAX_NODES`, which sizes every node-id-indexed array. Like check 6 it lives in `check_build_limit`, and a content that omits the parameter is measured through its code-baked default (1000): a build with fewer node slots refuses a chain that leaves the cap undeclared. Under an accepted chain no registered node id can exceed the build's arrays, because a registration or balance block at or above `max_node_count` is exact evidence (BC-FR6, BC-FR50, DEC-228).
+18. `max_node_count ≤ BuildLimits::node_count_max` — the node capacity the **caller** states, its const generic `MAX_NODES`, which sizes every node-id-indexed array. Like check 6 it lives in `check_build_limit`, and a content that omits the parameter is measured through its code-baked default (1000): a build with fewer node slots refuses a chain that leaves the cap undeclared. Under an accepted chain no registered node id can exceed the build's arrays, because a registration or balance block at or above `max_node_count` is exact evidence of invalidity (BC-FR6, BC-FR50, DEC-228).
 19. `signature_scheme == BuildLimits::signature_scheme` — the build's signature scheme, `moonblokz_crypto::SIGNATURE_SCHEME` (0 `schnorr`, 1 `bls-min-sig`, 2 `bls-min-pk`), which the **caller** states. Unlike the `≤` arms it is an equality: a build verifies only its own scheme's signatures. Like check 18 it lives in `check_build_limit`, and a content that omits the parameter is checked through its code-baked default (0), so a BLS build refuses a chain without ID 33. On the network a block of another scheme fails to frame or verify at Tier 1 before acceptance runs; the check is the explicit refusal at genesis and in `config-encoder`'s acceptance pass (DEC-252; built in Story 6.17).
-20. `block_size_limit ≥ HEADER_SIZE + approval_fixed_size(2 · required_support − 1, required_support) + 8` — the approval evidence's fixed part (`moonblokz-chain-types`: prefix, `⌈m/8⌉ B` bitmap, the scheme's aggregate for `required_support` signers, `late_count`; DEC-195, DEC-242) and one 8 B late-node entry must fit a block. Without the fixed part a deviation on this chain could never be approved: the proposer's builder would always refuse (BC-FR27). Without the entry the originally-top node, the late list's first entry, would go unpenalised (BC-FR37, DEC-344). The builder writes `r_eff ≤ required_support` signers over `m ≤ 2 · required_support − 1` members and the fixed part grows with both, so its evidence always has that room. Both parameters are literal-only, so like check 16 it spans two parameters and is acceptance-only; `HEADER_SIZE` and the aggregate size are the build's, the same on every node by check 19. At the defaults (2 016 B, 40) the fixed part is 1 339 / 75 / 123 B with Schnorr / `bls-min-sig` / `bls-min-pk`. Check 2 runs before it, so `2 · required_support − 1` cannot underflow; a refusal names `block_size_limit`. *(Ratified by the Project Lead on 2026-11-17, DEC-257; built in Story 6.7, `check_evidence_room`. The late entry: Project Lead, 2026-11-27, DEC-345; Story 7.7.)*
+20. `block_size_limit ≥ HEADER_SIZE + approval_fixed_size(2 · required_support − 1, required_support) + 8` — the approval evidence's fixed part (`moonblokz-chain-types`: prefix, `⌈m/8⌉ B` bitmap, the scheme's aggregate for `required_support` signers, `late_count`; DEC-195, DEC-242) and one 8 B late-node entry must fit a block. Without the fixed part a deviation on this chain could never be approved: the proposer's builder would always refuse (BC-FR27). Without the entry the originally-top node, the late-node list's first entry, would go unpenalised (BC-FR37, DEC-344). The builder writes `r_eff ≤ required_support` signers over `m ≤ 2 · required_support − 1` members and the fixed part grows with both, so its approval evidence always has that room. Both parameters are literal-only, so like check 16 it spans two parameters and is acceptance-only; `HEADER_SIZE` and the aggregate size are the build's, the same on every node by check 19. At the defaults (2 016 B, 40) the fixed part is 1 339 / 75 / 123 B with Schnorr / `bls-min-sig` / `bls-min-pk`. Check 2 runs before it, so `2 · required_support − 1` cannot underflow; a refusal names `block_size_limit`. *(Ratified by the Project Lead on 2026-11-17, DEC-257; built in Story 6.7, `check_evidence_room`. The late entry: Project Lead, 2026-11-27, DEC-345; Story 7.7.)*
 21. `verification_horizon ≥ 3` and `active_chain_length mod verification_horizon == 0` — the FR48 clean slots (BC-FR48, DEC-265): a block at `s ≡ H − 1 (mod H)` must be clean, and only with `H` dividing `W` is the block a slot block drops (`s − W`) itself a slot block, so a slot never has a due replay. At `H = 2` the slot class `s ≡ 1 (mod 2)` holds block #1, the chain-config genesis block (FR54), which is never clean, and the block that drops it (`1 + W`) would be a slot owing its replay; at `H = 1` every position would be a slot. `H ≥ 3` keeps #0 and #1 off the slots (raised from 2 at Story 6.7 dev-story, 2026-11-19). Both parameters are literal-only, so like checks 15 and 16 it is acceptance-only and measured on the declared-or-default values, in `check_window_horizon`; check 14 runs first, so the modulus is never zero; a refusal names `verification_horizon`. The defaults pass (500 mod 50 = 0). *(Ratified by the Project Lead on 2026-11-18, DEC-265; built in Story 6.7.)*
 
 **The order of the checks carries no meaning.** Acceptance runs no program, so no budget is spent before check 12 has run; the checks apply in entry order, and the first violation found is the one reported. `vm_fuel_limit` bounds every evaluation at resolution time, where each accessor invocation starts a fresh budget (§5.1).
@@ -476,82 +476,82 @@ Every reserved opcode is undefined and traps at runtime (§7.3). The reservation
 
 #### 7.2.3 Instruction reference
 
-Stack effects are written left-to-right with the **top of stack on the right**: `[a b] → [c]` consumes `b` from the top and `a` beneath it, and leaves `c`. All arithmetic is unsigned `u64`; every instruction costs one fuel unit (§7.3).
+Stack effects are written left-to-right with the **top of stack on the right**: `[lhs rhs] → [result]` consumes `rhs` from the top and `lhs` beneath it, and leaves `result`. All arithmetic is unsigned `u64`; every instruction costs one fuel unit (§7.3).
 
 **Control and return**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x01` | `RET` | — | `[a] → []` | Ends execution; `a` is the program's result. |
+| `0x01` | `RET` | — | `[value] → []` | Ends execution; `value` is the program's result. |
 | `0x02` | `JMP` | `rel: i16` | `[] → []` | Unconditional branch to `next_pc + rel`. |
-| `0x03` | `JMPZ` | `rel: i16` | `[a] → []` | Branch to `next_pc + rel` if `a == 0`. |
-| `0x04` | `JMPNZ` | `rel: i16` | `[a] → []` | Branch to `next_pc + rel` if `a != 0`. |
+| `0x03` | `JMPZ` | `rel: i16` | `[value] → []` | Branch to `next_pc + rel` if `value == 0`. |
+| `0x04` | `JMPNZ` | `rel: i16` | `[value] → []` | Branch to `next_pc + rel` if `value != 0`. |
 
 **Constants**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x10` | `PUSH_U8` | `imm: u8` | `[] → [a]` | Pushes `imm` zero-extended to `u64`. |
-| `0x11` | `PUSH_U16` | `imm: u16` | `[] → [a]` | Pushes `imm` zero-extended to `u64`. |
-| `0x12` | `PUSH_U32` | `imm: u32` | `[] → [a]` | Pushes `imm` zero-extended to `u64`. |
-| `0x13` | `PUSH_U64` | `imm: u64` | `[] → [a]` | Pushes `imm`. |
+| `0x10` | `PUSH_U8` | `imm: u8` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x11` | `PUSH_U16` | `imm: u16` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x12` | `PUSH_U32` | `imm: u32` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x13` | `PUSH_U64` | `imm: u64` | `[] → [value]` | Pushes `imm`. |
 
 **Stack**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x20` | `POP` | — | `[a] → []` | Discards the top. |
-| `0x21` | `DUP` | — | `[a] → [a a]` | Duplicates the top. |
-| `0x22` | `SWAP` | — | `[a b] → [b a]` | Exchanges the top two. |
+| `0x20` | `POP` | — | `[value] → []` | Discards the top. |
+| `0x21` | `DUP` | — | `[value] → [value value]` | Duplicates the top. |
+| `0x22` | `SWAP` | — | `[lhs rhs] → [rhs lhs]` | Exchanges the top two. |
 
 **Locals and arguments**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x30` | `LOAD` | `slot: u8` | `[] → [a]` | Pushes local slot `slot` (zero-initialized before execution). |
-| `0x31` | `STORE` | `slot: u8` | `[a] → []` | Writes `a` to local slot `slot`. |
-| `0x32` | `ARG` | `index: u8` | `[] → [a]` | Pushes argument `index` of the invocation. |
+| `0x30` | `LOAD` | `slot: u8` | `[] → [value]` | Pushes local slot `slot` (zero-initialized before execution). |
+| `0x31` | `STORE` | `slot: u8` | `[value] → []` | Writes `value` to local slot `slot`. |
+| `0x32` | `ARG` | `index: u8` | `[] → [value]` | Pushes argument `index` of the invocation. |
 
-**Arithmetic** — all binary, `[a b] → [c]`
+**Arithmetic** — all binary, `[lhs rhs] → [result]`
 
 | Op | Mnemonic | Semantics |
 |---|---|---|
-| `0x40` | `ADD` | `a + b`, saturating at `u64::MAX`. |
-| `0x41` | `SUB` | `a − b`, saturating at `0`. |
-| `0x42` | `MUL` | `a × b`, saturating at `u64::MAX`. |
-| `0x43` | `DIV` | `a / b`; **`0` when `b == 0`**. |
-| `0x44` | `MOD` | `a mod b`; **`0` when `b == 0`**. |
-| `0x45` | `MIN` | The smaller of `a` and `b`. |
-| `0x46` | `MAX` | The larger of `a` and `b`. |
+| `0x40` | `ADD` | `lhs + rhs`, saturating at `u64::MAX`. |
+| `0x41` | `SUB` | `lhs − rhs`, saturating at `0`. |
+| `0x42` | `MUL` | `lhs × rhs`, saturating at `u64::MAX`. |
+| `0x43` | `DIV` | `lhs / rhs`; **`0` when `rhs == 0`**. |
+| `0x44` | `MOD` | `lhs mod rhs`; **`0` when `rhs == 0`**. |
+| `0x45` | `MIN` | The smaller of `lhs` and `rhs`. |
+| `0x46` | `MAX` | The larger of `lhs` and `rhs`. |
 
 **Bitwise**
 
 | Op | Mnemonic | Stack | Semantics |
 |---|---|---|---|
-| `0x50` | `AND` | `[a b] → [c]` | Bitwise `a & b`. |
-| `0x51` | `OR` | `[a b] → [c]` | Bitwise `a \| b`. |
-| `0x52` | `XOR` | `[a b] → [c]` | Bitwise `a ^ b`. |
-| `0x53` | `NOT` | `[a] → [c]` | Bitwise complement of `a`. |
-| `0x54` | `SHL` | `[a b] → [c]` | `a << b`; **`0` when `b ≥ 64`**. |
-| `0x55` | `SHR` | `[a b] → [c]` | `a >> b`; **`0` when `b ≥ 64`**. |
+| `0x50` | `AND` | `[lhs rhs] → [result]` | Bitwise `lhs & rhs`. |
+| `0x51` | `OR` | `[lhs rhs] → [result]` | Bitwise `lhs \| rhs`. |
+| `0x52` | `XOR` | `[lhs rhs] → [result]` | Bitwise `lhs ^ rhs`. |
+| `0x53` | `NOT` | `[value] → [result]` | Bitwise complement of `value`. |
+| `0x54` | `SHL` | `[lhs rhs] → [result]` | `lhs << rhs`; **`0` when `rhs ≥ 64`**. |
+| `0x55` | `SHR` | `[lhs rhs] → [result]` | `lhs >> rhs`; **`0` when `rhs ≥ 64`**. |
 
-**Comparison** — all binary, `[a b] → [c]`, pushing `1` for true and `0` for false
+**Comparison** — all binary, `[lhs rhs] → [result]`, pushing `1` for true and `0` for false
 
 | Op | Mnemonic | Semantics |
 |---|---|---|
-| `0x60` | `EQ` | `a == b` |
-| `0x61` | `NE` | `a != b` |
-| `0x62` | `LT` | `a < b` |
-| `0x63` | `LTE` | `a ≤ b` |
-| `0x64` | `GT` | `a > b` |
-| `0x65` | `GTE` | `a ≥ b` |
+| `0x60` | `EQ` | `lhs == rhs` |
+| `0x61` | `NE` | `lhs != rhs` |
+| `0x62` | `LT` | `lhs < rhs` |
+| `0x63` | `LTE` | `lhs ≤ rhs` |
+| `0x64` | `GT` | `lhs > rhs` |
+| `0x65` | `GTE` | `lhs ≥ rhs` |
 
 **Host calls**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x70` | `GETCONFIG` | `key_id: u8`, `argc: u8` | `[a₀ … a_{argc−1}] → [v]` | Resolves parameter `key_id` through the host (§7.4) and pushes its value. A parameter takes no arguments, so the host accepts only `argc = 0` (§4.5); the VM itself consumes exactly `argc` operands from the stack, with argument `0` deepest and argument `argc−1` on top — the order in which they were pushed. |
-| `0x71` | `GETCHAININFO` | `key_id: u8`, `argc: u8` | `[a₀ … a_{argc−1}] → [v]` | Reads chain-info `key_id` through the host (§7.4) and pushes its value. Operand order and consumption are `GETCONFIG`'s exactly; adds no nesting depth (§4.6). |
+| `0x70` | `GETCONFIG` | `key_id: u8`, `argc: u8` | `[arg₀ … arg_{argc−1}] → [result]` | Resolves parameter `key_id` through the host (§7.4) and pushes its value. A parameter takes no arguments, so the host accepts only `argc = 0` (§4.5); the VM itself consumes exactly `argc` operands from the stack, with argument `0` deepest and argument `argc−1` on top — the order in which they were pushed. |
+| `0x71` | `GETCHAININFO` | `key_id: u8`, `argc: u8` | `[arg₀ … arg_{argc−1}] → [result]` | Reads chain-info `key_id` through the host (§7.4) and pushes its value. Operand order and consumption are `GETCONFIG`'s exactly; adds no nesting depth (§4.6). |
 
 `GETCONFIG` is how one parameter is defined in terms of another, and `GETCHAININFO` is how a parameter reads the chain. Both dispatch through the general host entry point of §7.4 rather than as special cases, which is why the second capability needed no new machinery. `GETCONFIG`'s nested evaluation draws from the same fuel budget as its caller (§7.3); `GETCHAININFO` cannot re-enter the VM at all, so it adds no nesting depth (§4.6).
 
@@ -699,7 +699,7 @@ pub const HOST_READ_CHAIN_INFO: u16 = 1;   // selector = chain-info id (§4.6, S
 
 Two host functions are allocated, and both are implemented. The entry point is general rather than parameter-specific so that later host capabilities are new `func_id` values rather than new trait methods — an added method is a breaking change for every implementor, an added identifier is not. The ratified chain-info space (§4.6) is the second such capability, and the reason the seam was shaped this way: `HOST_READ_CHAIN_INFO` = 1, selector = chain-info identifier, reached by `GETCHAININFO` (opcode `0x71`, §7.2.2). A `func_id` is permanent for the same reason its opcode is.
 
-The selector travels beside the arguments rather than inside them so that the machine can hand over a slice of its operand stack exactly as it stands. Folding the parameter identifier into `args` would mean assembling `[key, a₀ …]` somewhere, and the only place to assemble it without a second array is the operand stack itself — which borrows a free slot and makes `GETCONFIG` overflow a full stack even where its net stack effect is zero. Keeping them separate is what leaves the instruction's stack effect precisely what §7.2.3 states.
+The selector travels beside the arguments rather than inside them so that the machine can hand over a slice of its operand stack exactly as it stands. Folding the parameter identifier into `args` would mean assembling `[key, arg₀ …]` somewhere, and the only place to assemble it without a second array is the operand stack itself — which borrows a free slot and makes `GETCONFIG` overflow a full stack even where its net stack effect is zero. Keeping them separate is what leaves the instruction's stack effect precisely what §7.2.3 states.
 
 The remaining fuel is threaded through the call so that nested evaluation draws from the caller's budget. `None` propagates as a failed evaluation of the calling program.
 
@@ -729,8 +729,8 @@ That reasoning is specific to configuration content and does not generalize. Any
 
 The module holds at most one configuration content at a time, in one of three states: **absent** (no configuration; `active_configuration()` returns `None`), **tentative**, or **durable**.
 
-- **Tentative load** — during collecting state, the first chain-config block whose FR7 content-signature verifies and whose content passes acceptance is loaded tentatively, so configuration-derived parameters become available for staged validation (FR8).
-- **Durable promotion** — at the processing→ready transition, once the candidate active-chain segment's chain-config content has been verified byte-identical to the tentative content, the configuration is committed once and locked for the lifetime of the chain (FR8). At genesis the durable lock is established directly (FR54).
+- **Tentative load** — during Collecting phase, the first chain-config block whose FR7 content-signature verifies and whose content passes acceptance is loaded tentatively, so configuration-derived parameters become available for staged validation (FR8).
+- **Durable promotion** — at the Processing→Ready transition, once the candidate active-chain segment's chain-config content has been verified byte-identical to the tentative content, the configuration is committed once and locked for the lifetime of the chain (FR8). At genesis the durable lock is established directly (FR54).
 - **Discard** — the tentative content is dropped on the FR8 mismatch path, and the module returns to absent before adopting a new tentative.
 
 A second durable promotion is refused, not silently re-applied.
@@ -739,9 +739,9 @@ A second durable promotion is refused, not silently re-applied.
 
 ### 8.2 Who calls storage
 
-The **blockchain** owns the storage handle and performs every storage call; the configuration module is a pure state machine over content bytes and has no storage dependency. This keeps the timing of the durable commit where the decision that triggers it lives — the FR8 ready transition — and avoids two owners of one `&mut` storage handle in a no-alloc, single-threaded design.
+The **blockchain** owns the storage handle and performs every storage call; the configuration module is a pure state machine over content bytes and has no storage dependency. This keeps the timing of the durable commit where the decision that triggers it lives — the FR8 Ready transition — and avoids two owners of one `&mut` storage handle in a no-alloc, single-threaded design.
 
-Concretely: the blockchain calls `StorageTrait::set_chain_configuration` at the durable commit, and `StorageTrait::load_control_data` at startup, passing the chain-config block **payload** — the content region plus its FR7 content signature — to the configuration module in both directions. The payload rather than the content alone, so the module derives the content boundary from the same envelope walk the Tier-1 check already performed, instead of a second content-only walker; the module's content reads then return the content region, which is what FR8 compares and FR17 keys on.
+Concretely: the blockchain calls `StorageTrait::set_chain_configuration` at the durable commit, and `StorageTrait::load_control_data` at startup, passing the chain-config block **payload** — the content region plus its FR7 content signature — to the configuration module in both directions. The payload rather than the content alone, so the module derives the content boundary from the same envelope walk the Tier 1 check already performed, instead of a second content-only walker; the module's content reads then return the content region, which is what FR8 compares and FR17 keys on.
 
 ### 8.3 Persistence of the tentative state
 
@@ -761,11 +761,11 @@ At startup the blockchain reads the control plane and, if a durable chain-config
 
 Three failure paths need defined behaviour. The common principle across all three: **the module never destroys a durable configuration, and never enters an apparently working state on an incomplete or unverified one.**
 
-**Durable commit returns a storage error.** The ready transition does not complete; the configuration stays tentative and the next processing pass retries. A partially completed commit is worse than a delayed ready state. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
+**Durable commit returns a storage error.** The Ready transition does not complete; the configuration stays tentative and the next FR3 pass retries. A partially completed commit is worse than a delayed Ready phase. If the flash fault is permanent the node retries and logs indefinitely — an operator-visible condition, not something the module should paper over.
 
 Within this branch, an `AlreadySet` result is distinguished: storage reports a configuration while local state does not. If the stored content is **byte-identical** to ours, this is an idempotent success — a previous commit landed and the process was interrupted before the local lock was recorded. If it **differs**, it is a hard inconsistency and is handled like the third branch below.
 
-**A stored durable configuration cannot be decoded by the current registry** — an unallocated key or a width mismatch, in practice a firmware downgrade or a chain using a newer key. The node does not enter ready state and returns a distinguishable initialization error. The stored data is **not** erased: the durable configuration is set-once and cannot be rewritten in any case, a firmware update can resolve the situation, and an erase could not be undone. This is the boot-time counterpart of the unknown-key rule of §3.4.
+**A stored durable configuration cannot be decoded by the current registry** — an unallocated key or a width mismatch, in practice a firmware downgrade or a chain using a newer key. The node does not enter Ready phase and returns a distinguishable initialization error. The stored data is **not** erased: the durable configuration is set-once and cannot be rewritten in any case, a firmware update can resolve the situation, and an erase could not be undone. This is the boot-time counterpart of the unknown-key rule of §3.4.
 
 **A stored durable configuration fails its FR7 content-signature check** — typically because `node_zero_public_key` was initialized for a different chain. Same handling: refuse, report distinguishably, erase nothing. FR69's misconfiguration rule already states that recovery requires external operator action.
 

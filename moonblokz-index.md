@@ -27,7 +27,7 @@ If you already know your topic, use this table to jump straight to the relevant 
 | Memory and RAM budgets, embedded-minimal coding discipline, capacity caps, const-generics, flash and airtime limits | [System Constraints](./moonblokz-system-constraints.md) (first stop; see §0 for project-wide embedded implementation discipline), then [Blockchain Architecture](./moonblokz-blockchain-architecture.md) §7/§12 and [Radio Implementation](./moonblokz-radio-implementation.md) |
 | Project Lead decisions — what was decided, when, where it is recorded, what is still open | [Decision Register](./moonblokz-decision-register.md) |
 | Open gaps, unresolved verification items, known telemetry drift, post-MVP recovery questions | [Open Gaps Register](./moonblokz-open-gaps-register.md) |
-| Term meanings and cross-subsystem disambiguation | [Glossary](./moonblokz-glossary.md) |
+| Term meanings, cross-subsystem disambiguation, shared notation and preferred terms | [Glossary](./moonblokz-glossary.md); symbols defined in the [PRD Notation section](./moonblokz-blockchain-prd.md#notation) |
 | Public website | [Website Summary](./website.md) |
 | AI-assisted review &amp; tooling process skills (not domain knowledge) | [Process Skills](#process-skills) → e.g. [Story Review HTML Companion](./skills/story-review-html-companion.md) |
 
@@ -56,7 +56,7 @@ This document explains:
 - the block status machine: Stored / Connected / Active, the Tier 1–3 check sets, and every transition including deletion and eviction,
 - a catalog of the 41 chain invariants with where each is checked,
 - the derived projections, how each is updated and reverted on a chain switch, and where it lives,
-- the main flows step by step: processing pass, forward extension, chain switch, tail advance and replay, block creation, deviation and approval, transaction lifecycle, restart,
+- the main flows step by step: FR3 pass, forward extension, chain switch, tail advance and replay, block creation, deviation and approval, transaction lifecycle, restart,
 - and, per row, whether it is built yet and which story owns it.
 
 It is explicitly **not authoritative**: the [Blockchain PRD](./moonblokz-blockchain-prd.md) wins on any divergence. Use it as the first stop for any blockchain-logic question, then read the cited FRs.
@@ -83,7 +83,7 @@ This document explains:
 
 - the threat-model boundary, the severity scale and the status lifecycle from *Open* to *Mitigated*,
 - each risk with its severity, treatment options, linked open decision or owner story, and sources,
-- the evidence behind the ratings (vote-concentration, reorg-depth, subgroup-majority and approval-liveness models) and their assumptions,
+- the evidence behind the ratings (vote-concentration, switch-depth, subgroup-majority and approval-liveness models) and their assumptions,
 - and the assessment of the summary's §16 security-relevant facts.
 
 It is explicitly **not authoritative**: ratings and treatments are assessments, and a treatment binds only through a [Decision Register](./moonblokz-decision-register.md) entry. Use it to pick risk-reduction work for a sprint and to check whether a weakness is already known.
@@ -119,7 +119,7 @@ It is explicitly **not authoritative** for the values it lists — each value li
 
 ### [MoonBlokz Glossary (Cross-Subsystem & Ambiguous Terms)](./moonblokz-glossary.md)
 
-A disambiguation index for terms that span subsystems or carry more than one meaning — for example `score` (radio relay metric vs. radio-side vote-target input; the blockchain-side per-node value is the separate, non-overloaded term **accumulated vote**) and `verification horizon` versus the active-chain window.
+A disambiguation index for terms that span subsystems or carry more than one meaning — for example `score` (radio relay metric vs. radio-side vote-target input; the blockchain-side per-node value is the separate, non-overloaded term **accumulated vote**) and `verification horizon` versus the active-chain window. It also lists the shared notation (the fixed symbols `W`, `H`, `S_head`, `S_tail`, `D`, `a`, linking the PRD's legend) and the preferred terms — the one word used for each concept and the retired forms `terminology-check.py` reports.
 
 It is explicitly **not authoritative**: each entry links to the term's authoritative definition site, which wins on any divergence. Use this file when a term reads ambiguously across documents and you need to confirm which meaning and which source applies.
 
@@ -134,7 +134,7 @@ This document explains:
 - telemetry deployment-model and docs-vs-code drift across Probe, HUB, Collector, CLI, and Update Server,
 - the accepted MVP no-saturation-handling stance for bounded UTXO retention,
 - the post-MVP sequence wrap-around question (the MVP blockchain specification gaps were all closed by 2026-10-28),
-- and the post-MVP open questions around dynamic custodian fees, long-disconnect recovery, and promoting processing to a concurrent-ingestion lifecycle state.
+- and the post-MVP open questions around dynamic custodian fees, long-disconnect recovery, and promoting processing to a concurrent-ingestion lifecycle phase.
 
 It is explicitly **not authoritative**: each entry links to the source document where the underlying gap, drift, limitation, or open question is defined. Use this file before planning work that depends on unresolved deployment constraints, telemetry interoperability assumptions, UTXO saturation behavior, or long-disconnect recovery.
 
@@ -188,7 +188,7 @@ This document explains:
 - how MoonBlokz distinguishes nodes from addresses,
 - why unreliable radio communication turns the chain into a block-tree,
 - why bounded storage leads to the `snake_chain` model,
-- how the collecting and ready phases, joined by a validating processing transition, shape blockchain behavior,
+- how the Collecting and Ready phases, joined by the validating Processing phase, shape blockchain behavior,
 - why parseability, connectivity, and full validity may emerge in stages,
 - why the blockchain module is now best understood as a semantic event state machine,
 - which blockchain-facing states are primary versus derived operational views,
@@ -204,12 +204,13 @@ The authoritative source for the `moonblokz-blockchain` module's functional requ
 This document explains:
 
 - the executive summary, success criteria, and product scope of the `moonblokz-blockchain` crate,
+- the Notation section: the fixed symbols and the legend of the mechanism letters that every blockchain document uses,
 - the user journeys driving radio intake, local interface interaction, branch divergence, creator role, and simulator-driven validation,
 - the domain-specific requirements and main conceptual limitations under bounded retention and constrained connectivity,
 - the full FR1–FR72 functional requirement catalog covering chain lifecycle, block and transaction intake, branching, mempool, queries, block creation, `snake_chain` and tail preservation, genesis and bootstrap, external input contracts, storage and retention policy, lifecycle and recovery, module boundary, simulation and observability, and initialization parameters,
 - and the NFR1–NFR26 catalog covering performance, reliability, security and integrity, capacity and resource bounds, integration, and observability and testability.
 
-Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, implementation, or ADR — cites an FR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as exact evidence of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, implementation, or ADR — cites an FR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as evidence of a knowledge-base inconsistency.
 
 For FR/NFR lookups, start with its companion navigation index, [MoonBlokz Blockchain PRD — FR/NFR Navigation Index](./moonblokz-blockchain-prd-fr-index.md): per-FR titles with a one-to-three-sentence digest of each requirement's normative core, grouped by section, the NFR1–NFR26 catalog by category, and a recipe for reading a single requirement without loading the whole PRD. The index is a non-authoritative navigation aid; this PRD remains authoritative.
 
@@ -232,7 +233,7 @@ This document explains:
 - the BLS deployment-tuning levers and the measured RP2040 profiles per scheme, with the per-scheme blockchain stack (Core 1 until Story 12.1, Core 0's main stack since; DEC-137, DEC-254, DEC-289),
 - the consolidated 22-row decisions log, the risks list, and the implementation roadmap.
 
-Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, or implementation — describes a blockchain data structure, module boundary, public API method, RAM/stack budget, const-generic value, crate dependency edge, or initialization parameter. Divergence from the Architecture Decision Document must be treated as exact evidence of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other knowledge-base document — concept, algorithm, or implementation — describes a blockchain data structure, module boundary, public API method, RAM/stack budget, const-generic value, crate dependency edge, or initialization parameter. Divergence from the Architecture Decision Document must be treated as evidence of a knowledge-base inconsistency.
 
 ### 6. [MoonBlokz Blockchain Algorithm Model](./moonblokz-blockchain-algorythm.md)
 
@@ -242,11 +243,11 @@ This document explains:
 
 - how the block-tree is reconstructed,
 - how missing parents are detected and recovered,
-- how startup collecting and the processing transition lead into ready operation,
+- how startup collecting and the processing transition lead into Ready operation,
 - how creator selection now consumes radio-derived scoring input at the blockchain boundary,
 - how grace periods and approval fallback work,
 - how `snake_chain` preserves balances, configuration, and live UTXOs,
-- how branch pruning, block status progression, active-chain switching, and active-chain-centered local queries affect the algorithm,
+- how side-branch eviction, block status progression, active-chain switching, and active-chain-centered local queries affect the algorithm,
 - what the main block, transaction, balance, and payload structures are,
 - how uniqueness, serialization, and fragmentation boundaries affect algorithmic behavior,
 - and what efficiency and failure conditions shape the algorithm.
@@ -264,7 +265,7 @@ This document explains:
 - how bounded storage changes blockchain engineering responsibilities,
 - how restart, persistence, and reconciliation should be anchored in a compact authoritative base,
 - how canonical binary representation, serialization, and radio packetization affect design,
-- how processing-state restart policy, pruning cost, mempool behavior, and branch-switch recomputation affect engineering design,
+- how Processing-phase restart policy, tail-drop cost, mempool behavior, and chain-switch recomputation affect engineering design,
 - which values should remain configurable,
 - and which article-era gaps are now settled, with pointers to the requirement, architecture, or configuration source that settles each.
 
@@ -493,7 +494,7 @@ This document explains:
 - the full FR1–FR54 functional requirement catalog covering storage lifecycle, control-plane management, indexed persistence and retrieval, integrity and error semantics, chain integration, backend abstraction, blockchain-types boundary, developer distribution, and documentation,
 - and the NFR1–NFR20 catalog covering performance, security, reliability, integration, and implementation simplicity.
 
-Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, implementation, or architecture — cites an FR or NFR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as exact evidence of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, implementation, or architecture — cites an FR or NFR by number. Other knowledge-base files reference this document instead of restating its content, so divergence from the PRD must be treated as evidence of a knowledge-base inconsistency.
 
 For FR/NFR lookups, start with its companion navigation index, [MoonBlokz Storage PRD — FR/NFR Navigation Index](./moonblokz-storage-prd-fr-index.md): per-FR and per-NFR titles grouped by section, and a recipe for reading a single requirement without loading the whole PRD. The index is a non-authoritative navigation aid; this PRD remains authoritative.
 
@@ -511,7 +512,7 @@ This document explains:
 - the architecture validation results, gap analysis, and implementation handoff guidance,
 - and the data structure contract appendix covering canonical block layout, RP2040 placement contract, serialization and hashing contracts, and backend conformance data requirements.
 
-Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, or implementation — describes a crate boundary, backend isolation rule, feature gating model, public API surface, naming convention, or block/storage data-structure contract. Divergence from the Architecture Decision Document must be treated as exact evidence of a knowledge-base inconsistency.
+Use this file as the canonical reference whenever any other storage knowledge-base document — concept, algorithm, or implementation — describes a crate boundary, backend isolation rule, feature gating model, public API surface, naming convention, or block/storage data-structure contract. Divergence from the Architecture Decision Document must be treated as evidence of a knowledge-base inconsistency.
 
 The document was originally authored on 2026-02-25 and was reconciled on 2026-06-18 with the current `moonblokz-storage` and `moonblokz-chain-types` codebases. The reconciliation updated the FR-count framing to FR1–FR54, the RP2040 slot geometry to the shipped per-slot hash layout, and the Project Structure section to the actual repository file set.
 

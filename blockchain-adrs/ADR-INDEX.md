@@ -113,9 +113,9 @@ These define:
 
 The following four ADRs were deleted because their `Decision` content was fully restated in the PRD and/or architecture, and their `Context` / `Consequences` did not add unique rationale beyond what the authoritative sources preserve. Their authoritative content now lives at:
 
-- **ADR-004 (Durable Blockchain Storage Persistence Threshold)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR5 (atomic recovery), FR9 (three-status staged validation), and FR16 (intake-time exact-evidence rule with otherwise permissive intake).
+- **ADR-004 (Durable Blockchain Storage Persistence Threshold)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR5 (atomic recovery), FR9 (three-status staged validation), and FR16 (intake refusal on exact evidence of invalidity, otherwise permissive intake).
 - **ADR-007 (Vote Module Consumes Scoring Module Input)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR37 (accumulated-vote accumulation + anti-capture interest + creator reset), FR38 (creator-order projection), FR55 (`scoring_module` external; vote-target rule), and [architecture](../moonblokz-blockchain-architecture.md) §3.2 / §3.4 (`moonblokz-vote` sub-crate split + `VoteEngine` API surface).
-- **ADR-011 (Chain-Switch Reconciliation Is a Structured Workflow)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR23 (atomic reconciliation workflow) and FR39 (rollback-sensitive consequences), with the architectural realization in [architecture](../moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs`).
+- **ADR-011 (Chain-Switch Reconciliation Is a Structured Workflow)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR23 (atomic reconciliation workflow) and FR39 (undo-sensitive consequences), with the architectural realization in [architecture](../moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs`).
 - **ADR-012 (Verification Horizon Must Be Explicit Under Bounded Retention)** — covered by [PRD](../moonblokz-blockchain-prd.md) FR58 (verification horizon and the chain-switch depth bound; the deep zone was removed by DEC-159) and [architecture](../moonblokz-blockchain-architecture.md) §5 (`H` is chain configuration since DEC-160 — not a const generic).
 
 ---

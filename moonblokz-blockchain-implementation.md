@@ -37,7 +37,7 @@ Part II established that MoonBlokz is built around a portable core library with 
 
 `moonblokz-blockchain` is a **single-threaded, synchronous, stateful semantic event state machine** with the responsibility partition between owned concerns (blockchain decisions, staged validation, block-tree state, active-chain selection, mempool, vote, query answers) and explicitly non-owned concerns (radio transport, fragment handling, wire-format serialization adapters, scoring-module input, storage mechanics, cryptographic backend implementation).
 
-The authoritative definition of this boundary — including the trait-based handles for crypto / storage / chain-config, the bridge layer (`moonblokz-node-runtime`), the two-core split on RP2040, the crate-split into `moonblokz-blockchain` + `moonblokz-mempool` + `moonblokz-vote`, and the single-outcome scheduling-pull API pattern — lives in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §1 (framework) and §2 (crate-split).
+The authoritative definition of this boundary — including the trait-based handles for crypto / storage / chain-config, the node runtime (`moonblokz-node-runtime`), the two-core split on RP2040, the crate-split into `moonblokz-blockchain` + `moonblokz-mempool` + `moonblokz-vote`, and the single-outcome scheduling-pull API pattern — lives in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §1 (framework) and §2 (crate-split).
 
 The implementation-facing consequences below remain relevant where they capture engineering cautions and source-article bridging that the Architecture Decision Document does not restate.
 
@@ -74,26 +74,26 @@ Flash storage has finite write cycles. This means the implementation should mini
 
 The storage design is settled as fixed-size slots addressed by `storage_index` with deterministic page/slot mapping ([`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md) ST-FR21–ST-FR23; [`moonblokz-storage-architecture.md`](./moonblokz-storage-architecture.md)), mirrored 1:1 by the in-memory block table ([architecture](./moonblokz-blockchain-architecture.md) §6.2). Flash wear-lifetime remains unquantified ([OG-002](./moonblokz-open-gaps-register.md)).
 
-## Processing-State Crash Semantics
+## Processing-Phase Crash Semantics
 
-The **processing** phase is a reconstruction pass over a candidate chain, and it is not resumable: on restart all partially reconstructed state is discarded, the module re-enters collecting, rebuilds the block-tree from retained durable blocks, and re-runs FR2/FR3 ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3, FR59). Resumable partial processing will not become a requirement (FR59). The post-MVP concurrent-ingestion processing concept is tracked as [OG-007](./moonblokz-open-gaps-register.md).
+The **processing** phase is a reconstruction pass over a candidate chain, and it is not resumable: on restart all partially reconstructed state is discarded, the module re-enters Collecting, rebuilds the block-tree from retained durable blocks, and re-runs FR2/FR3 ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR3, FR59). Resumable partial processing will not become a requirement (FR59). The post-MVP concurrent-ingestion processing concept is tracked as [OG-007](./moonblokz-open-gaps-register.md).
 
 ## Failed Full-Chain Validation Recovery
 
-Failure during full-chain validation in the processing phase is a distinct situation from restart. The chain has been traversed and the reconstruction failed against a rule that is already enforceable at the reached position.
+Failure during full-chain validation in the Processing phase is a distinct situation from restart. The chain has been traversed and the reconstruction failed against a rule that is already enforceable at the reached position.
 
 Recovery combines two scoped actions that must be applied together, not substituted for each other:
 
-1. **Reconstruction working-set rollback** — the derived state accumulated during the forward traversal is discarded in full and atomically, regardless of the durable-deletion path chosen below. This always applies and restores the module to a clean state before returning to collecting.
-2. **Durable-storage deletion under the FR5 processing-phase deletion path** — the block proven invalid by the re-execution is removed from durable storage as well. If the specific offending block can be identified from the failure signal, only that block is deleted. If it cannot be precisely identified, the fallback is to delete **exactly one block — the candidate chain's head**; repeating this single-block drop across subsequent collecting → processing cycles eventually expels the offender. There is no configurable fallback depth. Every transitive descendant of a deleted block — every block whose `previous_hash` chain passes through it — is also deleted, since a block has exactly one parent link and that link cannot be re-routed (the `previous_hash` is immutable). This explicitly includes every block on the candidate chain between the offender and the pre-failure tip when the offender is precisely identified. Sibling subtrees on other branches of the block-tree (blocks whose `previous_hash` chain does not pass through any deleted block) are unaffected and remain in storage.
+1. **Reconstruction working-set rollback** — the derived state accumulated during the forward traversal is discarded in full and atomically, regardless of the durable-deletion path chosen below. This always applies and restores the module to a clean state before returning to Collecting.
+2. **Durable-storage deletion under the FR5 Processing-phase deletion path** — the block proven invalid by the re-execution is removed from durable storage as well. If the specific offending block can be identified from the failure signal, only that block is deleted. If it cannot be precisely identified, the fallback is to delete **exactly one block — the candidate chain's head**; repeating this single-block drop across subsequent Collecting → Processing cycles eventually expels the offender. There is no configurable fallback depth. Every transitive descendant of a deleted block — every block whose `previous_hash` chain passes through it — is also deleted, since a block has exactly one parent link and that link cannot be re-routed (the `previous_hash` is immutable). This explicitly includes every block on the candidate chain between the offender and the pre-failure tip when the offender is precisely identified. Sibling subtrees on other branches of the block-tree (blocks whose `previous_hash` chain does not pass through any deleted block) are unaffected and remain in storage.
 
-After these actions, the module returns to collecting state and resumes dominant-chain acquisition on the remaining retained history.
+After these actions, the module returns to Collecting phase and resumes dominant-chain acquisition on the remaining retained history.
 
-The durable deletion is required for forward progress, not optional cleanup. If the offending block remained in durable storage, the next collecting iteration would re-select the same candidate tip by the dominant-chain acquisition rule, re-enter processing, fail the same invariant at the same position, and loop indefinitely between collecting and processing. Removing the offender (or, in the fallback case, lowering the tip one block at a time) is the only mechanism that breaks this livelock. The loss of a block that might in principle be valid on another branch is bounded and acceptable because the radio layer can re-disseminate blocks on demand; an unbreakable livelock would not be acceptable.
+The durable deletion is required for forward progress, not optional cleanup. If the offending block remained in durable storage, the next Collecting iteration would re-select the same candidate tip by the dominant-chain acquisition rule, re-enter Processing, fail the same invariant at the same position, and loop indefinitely between Collecting and Processing. Removing the offender (or, in the fallback case, lowering the tip one block at a time) is the only mechanism that breaks this livelock. The loss of a block that might in principle be valid on another branch is bounded and acceptable because the radio layer can re-disseminate blocks on demand; an unbreakable livelock would not be acceptable.
 
 Discarding the working-set in full is preferred for atomicity and simplicity: working-set state and durable storage are separate layers, so a full working-set reset does not remove durable blocks beyond those identified by the deletion path. The single-block durable fallback keeps recovery bounded and predictable without introducing a configuration surface whose correct value would be hard to reason about in practice.
 
-This recovery path is distinct from the intake-time persistence threshold of FR16: intake remains permissive, and durable deletion here is authorized only by the processing-phase "proven invalid" evidence produced by the re-execution itself.
+This recovery path is distinct from the intake-time persistence threshold of FR16: intake remains permissive, and durable deletion here is authorized only by the Processing-phase "proven invalid" evidence produced by the re-execution itself.
 
 ## Authoritative Versus Derived State
 
@@ -118,7 +118,7 @@ The concrete in-memory layouts, field-by-field sizes, alignment, sentinels, and 
 - **Scheduler / `NextCall` deadlines** → architecture §4.2 (`scheduler.rs`) and §6.7 (`SchedulerState` ~72 B with `Option<u64>` deadlines).
 - **Emit scratch / outcome view source** → architecture §4.2 (`emit_scratch.rs`) and §6.6.
 
-The bridging principle of FR16 — that durable storage is permissive during collecting and processing and remains permissive in ready state except when intake-time exact evidence is already present — is preserved verbatim in the architecture's intake module (§4.2 `intake.rs`). The intake-time exact-evidence forms (parsing failure; direct-active-extension creator-signature invalidity when `previous_hash = active_chain_head_hash` and the creator key is derivable from the current active chain; chain-config content-signature invalidity against `node_zero_public_key`; configuration-module rejection of chain-config content; ready-state chain-config content mismatch against the durable-locked configuration; deviation-branch creator-exclusivity violation; FR69 node-zero trust-anchor mismatches on node-`#0` registration, balance-block NodeInfo, or chain-config signature material) map onto `Rejected(RejectReason)` variants of the `ReceiveBlockOutcome` enum per PRD FR10's Implementation annotation.
+The bridging principle of FR16 — that durable storage is permissive during the Collecting and Processing phases and remains permissive in Ready phase except when intake-time exact evidence of invalidity is already present — is preserved verbatim in the architecture's intake module (§4.2 `intake.rs`). The intake-time forms of exact evidence of invalidity (parsing failure; direct-active-extension creator-signature invalidity when `previous_hash = active_chain_head_hash` and the creator key is derivable from the current active chain; chain-config content-signature invalidity against `node_zero_public_key`; configuration-module rejection of chain-config content; Ready-phase chain-config content mismatch against the durable-locked configuration; deviation-branch creator-exclusivity violation; FR69 node-zero trust-anchor mismatches on node-`#0` registration, balance-block NodeInfo, or chain-config signature material) map onto `Rejected(RejectReason)` variants of the `ReceiveBlockOutcome` enum per PRD FR10's Implementation annotation.
 
 The scoring-module boundary remains an external concern: the blockchain module does not determine the transaction's vote target (vote-target selection) from raw radio observation; that is the scoring module's responsibility. The scoring module supplies the vote target written into the locally assembled signed transaction before the blockchain module sees it; the blockchain vote sub-crate (`moonblokz-vote`, architecture §3.4) owns only the per-node **accumulated vote**, the per-acceptance `vote_scale` credit rule, the checked integer anti-capture growth `interest_bump = min(floor(accumulated_vote × vote_interest / vote_scale), vote_scale)` applied to every node before creator reset, the creator reset on successful block creation, the grace-period reset policy, and the next-creator determination.
 
@@ -130,7 +130,7 @@ Parts III, IV, and V do not define concrete structs or persistence schemas, but 
 
 ### Tree-first rather than chain-first storage
 
-Any implementation that stores only the currently preferred chain would be incompatible with the source material. Forks, disconnected blocks, and later ancestor recovery are all first-class concerns.
+Any implementation that stores only the currently preferred chain would be incompatible with the source material. Side branches, disconnected blocks, and later ancestor recovery are all first-class concerns.
 
 ### Windowed-chain rather than immutable-full-history assumptions
 
@@ -208,9 +208,9 @@ If parsing or partial validation leaks too early into fragment handling, the imp
 
 The fragmentation format is defined by the radio layer ([`moonblokz-radio-algorythm.md`](./moonblokz-radio-algorythm.md) §C3–C4, §F11); the blockchain consumes only fully reassembled messages.
 
-## Pruning Cost Is Not Negligible
+## Tail-Drop Cost Is Not Negligible
 
-Pruning is bounded by rule: one lowest-value side branch per capacity-pressure event, walked back to the nearest shared ancestor, with branch bookkeeping refreshed afterwards ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). Side branches outside FR58's switch bound (`D ≤ S_head − H`) are also reclaimed as soon as the head moves them out, and so are Stored fragments whose missing parent lies at or below `S_head − H − 1` (FR58, DEC-161). The cost is metadata churn (`chain_heads`, `head_ref_count`), not flash I/O: the storage interface has no delete, so deletion releases the in-memory slot and the durable bytes are overwritten on the next `save_block` to that index.
+The tail drop is bounded by rule: one lowest-value side branch per capacity-pressure event, walked back to the nearest shared ancestor, with branch bookkeeping refreshed afterwards ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). Side branches outside FR58's switch bound (`D ≤ S_head − H`) are also reclaimed as soon as the head moves them out, and so are Stored fragments whose missing parent lies at or below `S_head − H − 1` (FR58, DEC-161). The cost is metadata churn (`chain_heads`, `head_ref_count`), not flash I/O: the storage interface has no delete, so deletion releases the in-memory slot and the durable bytes are overwritten on the next `save_block` to that index.
 
 ## Caching and Flash Considerations
 
@@ -236,12 +236,12 @@ If the node retains only a narrow history window beyond the currently active cha
 
 If the node retains a larger verification horizon, such as roughly an extra chain-length worth of history, future active-chain switches may become cheaper to validate but the storage footprint increases.
 
-[Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 settles it: the chain configures a verification horizon `H` (`verification_horizon`, `1 ≤ H < W`, `H ≥ 3` dividing `W`, default 50, identical on every node) retained beyond the window, and a node switches only to a branch that diverges within `H` blocks of its own head, always in place via FR23; ready state has no full FR3 reconstruction (DEC-159, DEC-160). The choice of `H` affects:
+[Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 settles it: the chain configures a verification horizon `H` (`verification_horizon`, `1 ≤ H < W`, `H ≥ 3` dividing `W`, default 50, identical on every node) retained beyond the window, and a node switches only to a branch that diverges within `H` blocks of its own head, always in place via FR23; Ready phase has no full FR3 reconstruction (DEC-159, DEC-160). The choice of `H` affects:
 
 - storage sizing,
-- pruning policy,
+- retention policy,
 - validation latency after branch changes,
-- how deep a reorganization the chain accepts, and so how long both sides of a partition may advance before they can no longer be reconciled.
+- how deep a chain switch the chain accepts, and so how long both sides of a partition may advance before they can no longer be reconciled.
 
 ## Configuration Boundaries Suggested by Parts III, IV, and V
 
@@ -302,7 +302,7 @@ Only the registration price is configurable (`registration_price`, ID 24). Regis
 
 Approval depends on a predetermined number of support messages or majority conditions. These thresholds must be explicit rather than hidden inside ad hoc logic.
 
-Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), chain-config validation must reject `required_support` values that exceed the active crypto backend's `MAX_AGGREGATED_SIGNATURES`, because only the actually signing supporters enter the evidence block. The effective threshold is `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` and the subgroup size `m = min(2·r_eff − 1, |A'|)` (ADR-015, DEC-172); `m` carries no direct crypto cap of its own.
+Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), chain-config validation must reject `required_support` values that exceed the active crypto backend's `MAX_AGGREGATED_SIGNATURES`, because only the actually signing supporters enter the approval evidence block. The effective threshold is `r_eff = min(required_support, ⌊|A'|/2⌋ + 1)` and the subgroup size `m = min(2·r_eff − 1, |A'|)` (ADR-015, DEC-172); `m` carries no direct crypto cap of its own.
 
 ### Anti-capture parameter
 
@@ -312,13 +312,13 @@ The vote-interest mechanism is parameterized by two configuration values: `vote_
 
 Part IV defines a special two-block bootstrap (block `#0` with node-`#0` registration and initial self-transfer; block `#1` with chain configuration), and Part V reinforces that those blocks use the same byte-structured blockchain model with some special validation exceptions. This must be treated as explicit startup logic rather than a quirky exception hidden in general validation code.
 
-The bootstrap is realized in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §3.6. Every node is constructed by the single in-place constructor `init` (safe API: writes into a caller-provided `MaybeUninit` slot and returns `&mut Self`; see the architecture §3.6 API sketch); node `#0` then runs the genesis bootstrap as a plain `&mut self` method, `process_genesis`, which builds **both** block `#0` and block `#1` in one call and returns both so the bridge broadcasts them over the radio (lowest sequence first). This supersedes the earlier split where block `#1` was emitted from a later `on_tick`. Genesis is refused with `GenesisRejectReason::StorageNotEmpty` on a non-empty chain. Besides persisting both blocks, `process_genesis` mirrors them into the in-memory block-tree as node `#0`'s active chain (keeping the tree consistent with storage) and sets the lifecycle phase directly to `Ready` — node `#0` authored the chain, so it needs no collecting/reconstruction pass.
+The bootstrap is realized in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §3.6. Every node is constructed by the single in-place constructor `init` (safe API: writes into a caller-provided `MaybeUninit` slot and returns `&mut Self`; see the architecture §3.6 API sketch); node `#0` then runs the genesis bootstrap as a plain `&mut self` method, `process_genesis`, which builds **both** block `#0` and block `#1` in one call and returns both so the node runtime broadcasts them over the radio (lowest sequence first). This supersedes the earlier split where block `#1` was emitted from a later `on_tick`. Genesis is refused with `GenesisRejectReason::StorageNotEmpty` on a non-empty chain. Besides persisting both blocks, `process_genesis` mirrors them into the in-memory block-tree as node `#0`'s active chain (keeping the tree consistent with storage) and sets the lifecycle phase directly to `Ready` — node `#0` authored the chain, so it needs no collecting/reconstruction pass.
 
 ## Active-Chain Switch Consequences
 
 Active-chain switch is not just a matter of choosing a new tip hash. It is a rare but first-class correction event: the Chain Knowledge Core remains the orchestrating truth source while derived subsystems (per-node accumulated vote and creator-order state, node-derived active balances, branch bookkeeping, mempool eligibility) are reconciled against the newly selected branch. A practical strategy is to walk backward to the common ancestor and then forward along the new active branch while updating derived state incrementally — chain switch is a structured recomputation workflow rather than a side effect attached to tip replacement.
 
-The concrete reconciliation workflow (backward walk → forward walk; available-UTXO bits restore/replay; balance rollback/replay; accumulated-vote rollback/apply; FR32 mempool reconciliation and FR15 re-classification of Deferred entries (Story 7.5); FR58 switch bound) is defined in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs` module) and in PRD FR23.
+The concrete reconciliation workflow (backward walk → forward walk; available-UTXO bits restore/replay; balance undo/replay; accumulated-vote undo/apply; FR32 mempool reconciliation and FR15 re-classification of Deferred entries (Story 7.5); FR58 switch bound) is defined in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §4.2 (`reconciliation.rs` module) and in PRD FR23.
 
 ## Scheduling Implications of snake_chain
 
@@ -356,7 +356,7 @@ Resolved by the radio message model ([`moonblokz-radio-algorythm.md`](./moonblok
 
 ### 2. Multi-signature or evidence efficiency
 
-Partly resolved. Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), `MAX_AGGREGATED_SIGNATURES = 50` is the backend constant (`moonblokz-crypto`, every backend), and the chain-config `required_support` is refused at acceptance above it ([Configuration Module Specification](./moonblokz-configuration-specification.md) §6 check 3). Per [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5, the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the evidence block is built, so it scales with `MULTI_SIGNATURE_SIZE` on every scheme (DEC-236), while the evidence block's aggregate is constant-size on BLS. What remains open is whether future crypto backends introduce new aggregation primitives that change this tradeoff.
+Partly resolved. Per [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md), `MAX_AGGREGATED_SIGNATURES = 50` is the backend constant (`moonblokz-crypto`, every backend), and the chain-config `required_support` is refused at acceptance above it ([Configuration Module Specification](./moonblokz-configuration-specification.md) §6 check 3). Per [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §6.5, the `ApprovalAccumulator` keeps every held support's serialized multi-signature until the approval evidence block is built, so it scales with `MULTI_SIGNATURE_SIZE` on every scheme (DEC-236), while the approval evidence block's aggregate is constant-size on BLS. What remains open is whether future crypto backends introduce new aggregation primitives that change this tradeoff.
 
 ### 3. Random subgroup selection
 
@@ -364,7 +364,7 @@ Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md).
 
 ### 4. Active-node-window semantics
 
-Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). A node is active if, within the window of the evaluation point (`p − 1` for an approval, `P` for a twin round), it created a block; transaction senders and evidence signers do not count (DEC-185, DEC-241); neither FR72 nor the late-node hold excludes anyone (DEC-279, DEC-337).
+Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). A node is active if, within the window of the evaluation point (`p − 1` for an approval, `P` for a twin round), it created a block; transaction senders and approval evidence signers do not count (DEC-185, DEC-241); neither FR72 nor the late-node hold excludes anyone (DEC-279, DEC-337).
 
 ### 5. Mutable configuration support
 
@@ -380,13 +380,13 @@ Resolved ([Configuration Module Specification](./moonblokz-configuration-specifi
 
 ## Practical Engineering Cautions
 
-### Do not hide pruning behind generic storage GC
+### Do not hide the tail drop behind generic storage GC
 
-`snake_chain` pruning changes blockchain semantics. It is not merely a space-saving garbage-collection concern.
+The `snake_chain` tail drop changes blockchain semantics. It is not merely a space-saving garbage-collection concern.
 
 ### Keep current-state derivation explicit
 
-Because history disappears, the code should make it clear where current balances, accumulated vote, chain config, and live UTXOs come from.
+Because history disappears, the code should make it clear where current balances, accumulated vote, chain configuration, and live UTXOs come from.
 
 ### Preserve canonical bytes or canonical reconstruction
 
@@ -398,7 +398,7 @@ The target environment is constrained. Replay logic should avoid unbounded scans
 
 ### Expect complex approval interactions
 
-Because essential replay blocks can be inserted before evidence blocks while the same proposer-controlled deviation-bearing branch remains in progress, approval workflows should be designed as state machines rather than linear happy-path flows. Those inserted replay blocks do not by themselves start a fresh approval cycle for the already-pending deviation; once the required support package is complete, the proposer can emit the evidence block immediately.
+Because essential replay blocks can be inserted before approval evidence blocks while the same proposer-controlled deviation-bearing branch remains in progress, approval workflows should be designed as state machines rather than linear happy-path flows. Those inserted replay blocks do not by themselves start a fresh approval cycle for the already-pending deviation; once the required support package is complete, the proposer can emit the approval evidence block immediately.
 
 ### Plan for observability
 
@@ -416,7 +416,7 @@ This part of the design will be hard to debug without good telemetry around:
 From a delivery perspective, this document helps prevent several common failures:
 
 - implementing Part III consensus as if unlimited history were available,
-- implementing pruning as if it had no consensus consequences,
+- implementing the tail drop as if it had no consensus consequences,
 - or treating binary layout and packetization as late-stage integration details.
 
 The safe interpretation is:
