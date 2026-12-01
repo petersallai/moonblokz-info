@@ -27,7 +27,7 @@ If you already know your topic, use this table to jump straight to the relevant 
 | Memory and RAM budgets, embedded-minimal coding discipline, capacity caps, const-generics, flash and airtime limits | [System Constraints](./moonblokz-system-constraints.md) (first stop; see §0 for project-wide embedded implementation discipline), then [Blockchain Architecture](./moonblokz-blockchain-architecture.md) §7/§12 and [Radio Implementation](./moonblokz-radio-implementation.md) |
 | Project Lead decisions — what was decided, when, where it is recorded, what is still open | [Decision Register](./moonblokz-decision-register.md) |
 | Open gaps, unresolved verification items, known telemetry drift, post-MVP recovery questions | [Open Gaps Register](./moonblokz-open-gaps-register.md) |
-| Term meanings and cross-subsystem disambiguation | [Glossary](./moonblokz-glossary.md) |
+| Term meanings, cross-subsystem disambiguation, shared notation and preferred terms | [Glossary](./moonblokz-glossary.md); symbols defined in the [PRD Notation section](./moonblokz-blockchain-prd.md#notation) |
 | Public website | [Website Summary](./website.md) |
 | AI-assisted review &amp; tooling process skills (not domain knowledge) | [Process Skills](#process-skills) → e.g. [Story Review HTML Companion](./skills/story-review-html-companion.md) |
 
@@ -119,7 +119,7 @@ It is explicitly **not authoritative** for the values it lists — each value li
 
 ### [MoonBlokz Glossary (Cross-Subsystem & Ambiguous Terms)](./moonblokz-glossary.md)
 
-A disambiguation index for terms that span subsystems or carry more than one meaning — for example `score` (radio relay metric vs. radio-side vote-target input; the blockchain-side per-node value is the separate, non-overloaded term **accumulated vote**) and `verification horizon` versus the active-chain window.
+A disambiguation index for terms that span subsystems or carry more than one meaning — for example `score` (radio relay metric vs. radio-side vote-target input; the blockchain-side per-node value is the separate, non-overloaded term **accumulated vote**) and `verification horizon` versus the active-chain window. It also lists the shared notation (the fixed symbols `W`, `H`, `S_head`, `S_tail`, `D`, `a`, linking the PRD's legend) and the preferred terms — the one word used for each concept and the retired forms `terminology-check.py` reports.
 
 It is explicitly **not authoritative**: each entry links to the term's authoritative definition site, which wins on any divergence. Use this file when a term reads ambiguously across documents and you need to confirm which meaning and which source applies.
 
@@ -204,6 +204,7 @@ The authoritative source for the `moonblokz-blockchain` module's functional requ
 This document explains:
 
 - the executive summary, success criteria, and product scope of the `moonblokz-blockchain` crate,
+- the Notation section: the fixed symbols and the legend of the mechanism letters that every blockchain document uses,
 - the user journeys driving radio intake, local interface interaction, branch divergence, creator role, and simulator-driven validation,
 - the domain-specific requirements and main conceptual limitations under bounded retention and constrained connectivity,
 - the full FR1–FR72 functional requirement catalog covering chain lifecycle, block and transaction intake, branching, mempool, queries, block creation, `snake_chain` and tail preservation, genesis and bootstrap, external input contracts, storage and retention policy, lifecycle and recovery, module boundary, simulation and observability, and initialization parameters,
