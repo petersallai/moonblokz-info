@@ -25,7 +25,7 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 
 ## 2. Data model (binary, little-endian)
 
-**Block** `b = (header, payload)`, `|b| ≤ L = block_size_limit ≤ MAX_BLOCK_SIZE`, the build's block capacity (2016 B on the reference tier) [DEC-220, DEC-227].
+**Block** `b = (header, payload)`, `|b| ≤ block_size_limit ≤ MAX_BLOCK_SIZE`, the build's block capacity (2016 B on the reference tier) [DEC-220, DEC-227].
 Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | payload_type u8 | consumed_votes u32 | first_voted_node u32 | consumed_votes_from_first_voted_node u32 | previous_hash [32] | signature`; `58 + |sig|` = 122 / 106 / 154 B (Schnorr / min-sig / min-pk) [DEC-251].
 - `hash(b) = H(bytes(b))`, signature bytes included.
 - `signature = Sig_{sk(creator)}(header before the signature field ‖ H(payload))`, 90 bytes under every scheme [FR70].
@@ -79,13 +79,13 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
 Outcome ∈ {Accepted-new, Already-known, Invalid-evidence, Out-of-window, Deferred} [FR10]; duplicate key `(sequence, hash)` [FR11].
 
 - **Out-of-window** (ready only): `S_new ≥ S_head + W`, or `S_new ≤ S_head − H` for a block not already known (outside the switch bound; covers `S_new < S_tail`) ⇒ discarded, not stored; the forward case is logged as long-disconnect [FR60, DEC-208].
-- **Tier 1** (block bytes + locked configuration; failure ⇒ not stored; the list is exhaustive) [FR9, FR16]: version; payload schema; `|b| ≤ L`; chain-config content equals the lock; ready-window membership; `max(0, s − W) ≤ anchor < s` for T1 and every balance input (the FR3 pass checks the lower bound before the lock, DEC-174); no-self-vote; T3 with inputs: `Σ declared in ≥ Σ out` without u64 overflow; T2/T3 exclusion; `new_key_sig` valid; anchor checks (`new_node_id = 0 ⇒ new_pk = pk0`; balance entry `owner = 0 ⇒ pk = pk0`; `content_sig` valid against `pk0`); `sequence ≠ u32::MAX`; UTXO-output cap; UTXO `q < s` [DEC-196]; exact payload framing [DEC-256]; evidence structure (`m`, 1 to `MAX_AGG` signers, no bitmap bit `≥ m`) [FR27].
+- **Tier 1** (block bytes + locked configuration; failure ⇒ not stored; the list is exhaustive) [FR9, FR16]: version; payload schema; `|b| ≤ block_size_limit`; chain-config content equals the lock; ready-window membership; `max(0, s − W) ≤ anchor < s` for T1 and every balance input (the FR3 pass checks the lower bound before the lock, DEC-174); no-self-vote; T3 with inputs: `Σ declared in ≥ Σ out` without u64 overflow; T2/T3 exclusion; `new_key_sig` valid; anchor checks (`new_node_id = 0 ⇒ new_pk = pk0`; balance entry `owner = 0 ⇒ pk = pk0`; `content_sig` valid against `pk0`); `sequence ≠ u32::MAX`; UTXO-output cap; UTXO `q < s` [DEC-196]; exact payload framing [DEC-256]; evidence structure (`m`, 1 to `MAX_AGG` signers, no bitmap bit `≥ m`) [FR27].
   - The creator signature is exact evidence of invalidity in ready state for a direct extension of the active head with a derivable key, and for any block whose creator's key is branch-independent (node 0, or seeded at or below `S_tail`). Otherwise signature checks are opportunistic (a failure does not invalidate) and the decision waits for Tier 3. A verified block is marked and not verified again [FR9, DEC-157].
   - Header vote form: `first_voted_node = c` ⇒ `consumed_votes_from_first_voted_node = 0`; otherwise `consumed_votes ≤ consumed_votes_from_first_voted_node` [FR9].
   - For a Ready-phase direct extension, also exact evidence of invalidity: a carry-forward failing §10.3 (i)–(v). For any block whose parent is held: the Tier 2 run and clean-slot rules [DEC-261].
 - **Tier 2** (Connected: ancestry reaches the active chain; lookups only): locked configuration at the block's sequence (fee policy, price, custodian fee, approval threshold); `mined_amount = mining_reward`; UTXO input `q` retained, `i` in range, declared `a` equals the output amount; `new_pk` unique; structural `snake_chain` checks (the `D − W` reference is retained for every switchable branch, FR58); the deviation-run rules (§9 Evidence) and the clean slot (§10.1), judged at intake for every block whose parent is held, at connect otherwise and in every forward step [DEC-261, DEC-265].
 - **Tier 3** (Active: replay of derived state, via the FR3 pass, chain-switch replay or a ready head extension): `consumed_votes`, `first_voted_node`, `consumed_votes_from_first_voted_node` match the projected vote state; creator credit; NodeInfo equals the state at `s − 1`, `max_node_id = max_known_node_id` and `max_node_id < max_node_count` [DEC-228]; every rule of §6; `U_q[i] = 1`; carry-forward state; replay presence and order; evidence (`m`, subgroup membership, count = `r_eff` (DEC-347), recomputed `supporter_vote_sum`, late-node list, the aggregate last; a block whose signature checks passed is marked and not re-checked) [DEC-259, DEC-263]; twin fact block (own twin and proof header, `s ≥ S_tail`, one per `(c, s)` in the window, kind by position, the round's members, the snapshot) [FR71, I-43]; creator entitled — top, admitted fallback or proposer [I-10].
-- **Pacing soft-fail** (ready intake, ordinary transaction blocks only): `fill(b) < θ·L` ∧ `arrival(b) − arrival(parent) < inter_block_interval` (local arrival times) ⇒ Deferred and re-evaluated after the remainder; not invalid.
+- **Pacing soft-fail** (ready intake, ordinary transaction blocks only): `fill(b) < θ·block_size_limit` ∧ `arrival(b) − arrival(parent) < inter_block_interval` (local arrival times) ⇒ Deferred and re-evaluated after the remainder; not invalid.
 - Ready-phase direct extension: validated before storing; valid ⇒ Stored → Active and becomes the head; invalid ⇒ not stored. Stored children of the new head are then applied, lowest hash first ([Algorithm Model](./moonblokz-blockchain-algorythm.md) §Ready phase, FR16).
 - Invalid ⇒ the block and its descendants are deleted, only through a closed list of deletion paths [FR5, FR9, FR19].
 
@@ -113,13 +113,13 @@ The expected creator after block `s` is the top of the creator order; zero-vote 
 
 ## 8. Block production
 
-- Ordinary block when `mempool_fill ≥ θ·L`, or `inter_block_interval` elapsed ∧ ≥ 1 includable transaction. Empty blocks are never produced; no traffic means no blocks, and the stall is not an error [FR45].
+- Ordinary block when `mempool_fill ≥ θ·block_size_limit`, or `inter_block_interval` elapsed ∧ ≥ 1 includable transaction. Empty blocks are never produced; no traffic means no blocks, and the stall is not an error [FR45].
 - Replay obligations (§10) are emitted as soon as the node is eligible (top, admitted fallback or proposer), without fill or timer wait, and take precedence over ordinary content and over evidence emission [FR45, FR49].
 - Content order: replay first, then fee per byte, own transactions first, `hash_crc32`, bytes. `mined_amount = mining_reward`.
 
 ## 9. Fallback and approval
 
-**Grace expansion** [Algorithm 5, FR44, FR47]: with `g = grace_period_window_ms`, after `k` local expiries the admitted set is the top `k + 1` of the creator order. Expiry changes no vote and does not shift the order; the original top may still produce at any time, and its block is never lower in value than an approval-less deviation branch (equal votes tie). The first expiry fires at `E + g` (`g` = 4 min by default) and each further one `g₂` later (`grace_period_step_ms`, 15 min, about one approval round; DEC-203), where `E = min(t_fill, max(t_accept(p − 1) + inter_block_interval, t_first))` is the expected creation time from the local mempool, and no expiry runs while nothing is includable [DEC-186]; the expansion has no bound and continues while approvals at `p` are pending, so a slow or failed round may overlap the next, and branch value decides; an expiry re-evaluates support for the admitted rank's held candidates. Admission gates only local creation and support, never block validity [FR47, DEC-183].
+**Grace expansion** [Algorithm 5, FR44, FR47]: after `k` local expiries the admitted set is the top `k + 1` of the creator order. Expiry changes no vote and does not shift the order; the original top may still produce at any time, and its block is never lower in value than an approval-less deviation branch (equal votes tie). The first expiry fires at `t_exp + grace_period_window_ms` (4 min by default) and each further one `grace_period_step_ms` later (15 min, about one approval round; DEC-203), where `E = min(t_fill, max(t_accept(p − 1) + inter_block_interval, t_first))` is the expected creation time from the local mempool, and no expiry runs while nothing is includable [DEC-186]; the expansion has no bound and continues while approvals at `p` are pending, so a slow or failed round may overlap the next, and branch value decides; an expiry re-evaluates support for the admitted rank's held candidates. Admission gates only local creation and support, never block validity [FR47, DEC-183].
 
 **Deviation block** `d` at sequence `p` by an admitted `x ≠ u` (`u` = top at `p − 1`): `first_voted_node = u`, `consumed_votes` = `x`'s value after step 1 of §7; on acceptance `av(x) := 0` and `av(u) := 0` [FR28, FR37]. It is accepted immediately as an active extension. `u` is the top, so `av(x) ≤ av(u)`, and `v(d)` never exceeds the normal block `n` that `u` could create at `p`. An approval-less deviation branch therefore cannot overtake the normal branch, and equal votes tie [FR21, FR28, DEC-156].
 
@@ -159,7 +159,7 @@ The creator of a replay-bearing block receives `replay_block_reward` [FR36 (c)].
 Invariant: every registered node has a seed source (balance entry or registration) inside the window.
 - Trigger 1: nodes with `seed_source_sequence = S_tail` ⇒ mandatory entries.
 - Trigger 2: length = `W` ∧ nothing else due ∧ blocks since the latest balance block `> ⌈W / ⌈N/K⌉⌉` (`N = max_known_node_id + 1`, `K` = entries per block).
-- Fill: mandatory entries, then the canonical bonus pack ordered by `(seed_source_sequence asc, id asc)` up to `L`; any other entry set is invalid. Entries hold the state at `s − 1`.
+- Fill: mandatory entries, then the canonical bonus pack ordered by `(seed_source_sequence asc, id asc)` up to `block_size_limit`; any other entry set is invalid. Entries hold the state at `s − 1`.
 
 ### 10.3 UTXO carry-forward [FR51, ADR-016]
 
@@ -194,8 +194,8 @@ Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node
 | id | parameter | default | | id | parameter | default |
 |---:|---|---|---|---:|---|---|
 | 1 | `inter_block_interval_ms` | 900 000 | | 20 | `block_fill_threshold_percent` (θ) | 80 |
-| 2 | `grace_period_window_ms` (g) | 240 000 | | 21 | `active_chain_length` (W) | 500 |
-| 3 | `block_size_limit` (L) | 2016 | | 22 | `mempool_replenishment_interval_ms` | 500 000 |
+| 2 | `grace_period_window_ms` | 240 000 | | 21 | `active_chain_length` (W) | 500 |
+| 3 | `block_size_limit` | 2016 | | 22 | `mempool_replenishment_interval_ms` | 500 000 |
 | 4 | `max_block_utxo_output` | 32 | | 23 | `custodian_fee` (c) | 1 |
 | 5 | `mining_reward` | 0 | | 24 | `registration_price` | 100 |
 | 6 | `vote_scale` (vs) | 1000 | | 25 | `tx_fee_per_byte_min` | 1 |
@@ -208,7 +208,7 @@ Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node
 | | | | | 32 | `max_node_count` | 1000 |
 | | | | | 33 | `signature_scheme` | 0 (`schnorr`; 1 min-sig, 2 min-pk) |
 
-Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vote_scale ≠ 0`, `L ≤` build block capacity, `W ≤` build capacity, `2 ≤ H < W` with `H` dividing `W` [DEC-265], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
+Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vote_scale ≠ 0`, `block_size_limit ≤` build block capacity, `W ≤` build capacity, `2 ≤ H < W` with `H` dividing `W` [DEC-265], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
 
 ## 15. Open specification gaps
 
