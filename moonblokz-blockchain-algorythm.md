@@ -619,7 +619,7 @@ When a node receives a block:
 
 1. validate its binary structure,
 2. inspect `payload_type` and parse the correct payload schema,
-3. if the block is a ready-state direct extension of the current active head and the creator key is already derivable from that same active chain, treat creator-signature invalidity as immediate exact evidence; otherwise defer authoritative signature invalidity decisions to the later candidate-side validation paths,
+3. if the block is a ready-state direct extension of the current active head and the creator key is already derivable from that same active chain, treat creator-signature invalidity as immediate exact evidence of invalidity; otherwise defer authoritative signature invalidity decisions to the later candidate-side validation paths,
 4. store it unless it is already known (FR11), outside the active-chain window (FR60), or fails a Tier 1 check (FR16),
 5. link it to its parent if the parent is present,
 6. otherwise index it as a Stored `chain_heads` entry for FR19 parent recovery,
