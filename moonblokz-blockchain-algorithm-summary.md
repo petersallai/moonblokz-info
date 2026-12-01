@@ -6,7 +6,7 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 
 - Nodes: constrained devices on lossy, low-bandwidth broadcast radio (LoRa-class); partial, delayed, conflicting knowledge; no global clock — each node has only a local monotonic clock.
 - Identity by sponsorship: a node exists only after an existing node registers its key and pays `registration_price`. Node ids are contiguous, stride-1, never reused.
-- Consensus class: leader-based, vote-weighted, best-effort / eventually consistent; fork choice is a heaviest-branch rule over vote-derived block values. No PoW/PoS, no BFT finality.
+- Consensus class: leader-based, vote-weighted, best-effort / eventually consistent; branch selection choice is a heaviest-branch rule over vote-derived block values. No PoW/PoS, no BFT finality.
 - Bounded history: each node retains a sliding window of `W` active-chain blocks plus a verification horizon of `H` blocks below it; essential state is re-emitted at the head before it drops (`snake_chain`).
 - Explicit non-goals: radio flooding/jamming by a stronger adversary; physical isolation with controlled misinformation ([Concept](./moonblokz-blockchain-concept.md) §Security Framing); chain-internal recovery from long disconnection [FR60, OG-006].
 
@@ -72,7 +72,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
   - Window-anchored candidate with earliest block `a`: a node's `av` is seeded only from its first seed source at or after `a + H`, and checks that depend on its `av` are auto-accepted before it; the `W + H` length gives every node such a seed [FR3, DEC-177]. The pass evaluates the FR48 binding wherever the dropped block lies in the segment (window-anchored: from `a + W`), and a skipped replay is exact evidence of invalidity [FR3, DEC-204].
   - `max_known_node_id` starts from the earliest balance block's `max_node_id` (0 at genesis).
   - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (if unidentifiable: the candidate head only); return to Collecting [FR5].
-- **Ready**: intake, extension, fork choice, block production, approval.
+- **Ready**: intake, extension, branch selection choice, block production, approval.
 
 ## 5. Block intake and validity
 
@@ -165,14 +165,14 @@ Invariant: every registered node has a seed source (balance entry or registratio
 
 For a dropping transaction block `t` with unspent set `O = {o : U_t[o] = 1}`: one zero-input transaction at the head (1:1 with `t`, no coalescing) with outputs `{(addr_o, a_o − c) : o ∈ O, a_o > c}`, where `c = custodian_fee`; outputs with `a_o ≤ c` are discarded [DEC-196]. Acceptance requires (i) the tail advances by exactly one; (ii) `t` is a transaction block with UTXO outputs; (iii) the `(address, amount)` multiset equals `O` after the fee; (iv) below-fee outputs are omitted; (v) no extra outputs. Carry-forward is vote-neutral and fee-free; carried outputs get new references `(head_seq, i′)` and old references stop resolving.
 
-## 11. Fork choice
+## 11. Branch selection choice
 
 - Per-block value: `v(b) = consumed_votes(b)` for a normal block; `v(e) = min(supporter_vote_sum, VALUE_CAP)` for approval evidence, the claim counting before Tier 3 [DEC-259, DEC-264]; `0` for replay blocks between `d` and `e` [FR21].
 - For a head `t`, `BV(t) = Σ_{b ∈ (S_tail, t]} v(b)`, relative to the shared `S_tail` and maintained incrementally (a tail slide subtracts `v(tail)` from every head).
 - Admissible head: Connected/Active with a continuous tip-ending segment of ≥ `W` blocks, i.e. `tip.sequence ≥ S_tail + W − 1` once matured (`S_head − S_tail + 1 ≥ W`); before maturity: the whole genesis-anchored chain [FR21, DEC-154].
 - Active head = `argmax BV` over admissible heads; ties: larger tip `|b|`, then lower tip hash [DEC-155].
 - Twin hold: a Ready node never switches to a branch whose first divergent block is a same-parent twin of its own block unless that branch carries an approved twin fact block for its twin [FR70, FR71].
-- Re-evaluation only when a non-active head is extended (including a new fork) or goes Stored → Connected. Only the affected heads are compared with the active head, once per admission: the highest-ranked admissible one; if that switch fails at Tier 3, the next-ranked affected head that still outranks the active head is tried [FR22, DEC-152, DEC-193].
+- Re-evaluation only when a non-active head is extended (including a new side branch) or goes Stored → Connected. Only the affected heads are compared with the active head, once per admission: the highest-ranked admissible one; if that switch fails at Tier 3, the next-ranked affected head that still outranks the active head is tried [FR22, DEC-152, DEC-193].
 - Switch at divergence point `D` [FR23, FR58, DEC-159]:
   - `D ≥ S_head − H + 1`, measured against the node's own head: atomic undo to `D` and forward redo with Tier 3; the mempool is reconciled per block. The walk may undo below the FR3 pass's seed points, because a seed's undo is identity and the states below it follow from the exact inverses (no completeness horizon, DEC-211); a signature pre-pass first checks fork-independent creators, and the replay's tail releases wait for the commit, so a Tier 3 failure restores the original chain in place and deletes the offending block with its descendants (no FR5); a fault during the restore re-enters Collecting over the retained tree (DEC-205). No switch trusts a block it cannot see: it runs only when every block its replay or a restore drops or references is retained, and the replay evaluates the FR48 binding of every replayed block; until Story 6.14 retains the horizon a chain at least `W` long does not switch [DEC-166..170, DEC-204, DEC-205].
   - `D ≤ S_head − H`: the branch never becomes active and is reclaimed when it leaves the bound — at the head extension, switch commit or Ready entry that moves its common ancestor to `S_head − H − 1` or below, never at the window drop; a Stored fragment whose missing parent lies at or below `S_head − H` likewise [FR58, DEC-208]; Ready phase has no full-reconstruction path.
@@ -232,7 +232,7 @@ Each entry is defined in the [Open Gaps Register](./moonblokz-open-gaps-register
 11. UTXO references `(block_sequence, output_index)` are branch-relative: after a chain switch the same pair may name a different output, and spends of outputs re-included at another position become invalid [ADR-016].
 12. Outside direct extensions and blocks whose creator key is branch-independent (DEC-157), blocks are stored before signature and state validation (opportunistic signatures, Tier 3 deferred); bounded storage is reclaimed by lowest-`BV` side-branch eviction [FR16, FR57].
 13. Bootstrap acquisition picks the highest tip sequence, not value, among qualifying segments; the FR3 pass auto-accepts pre-seed state-dependent checks and trusts obligations and UTXO references preceding a window-anchored segment [FR2, FR3, FR6].
-14. Ready nodes discard blocks with `S_new ≥ S_head + W`, and forks with `D ≤ S_head − H` are deleted, so a partition lasting more than `W` blocks, or one whose two sides both advance more than `H` blocks past the divergence, becomes a permanent fork with operator-only recovery [FR58, FR60].
+14. Ready nodes discard blocks with `S_new ≥ S_head + W`, and side branches with `D ≤ S_head − H` are deleted, so a partition lasting more than `W` blocks, or one whose two sides both advance more than `H` blocks past the divergence, becomes a permanent fork with operator-only recovery [FR58, FR60].
 15. Same-parent equivocation is held at each node's first-adopted twin, recorded by a twin fact block, resolved by an approval round with grace retries in which supporters back only the branch they stand on, and penalized by a vote reset and an `H`-block credit drop; a late twin rolls nothing back; only the equivocating creator is provable. Same-creator blocks at one sequence on different parents are legitimate and are resolved by FR21 [FR70–FR72].
 16. Configuration is immutable and anchored to the compiled-in `pk0`, so any change requires a new chain; unknown configuration ids cause rejection (firmware-capability gating) [FR8, config §3.4].
 17. Branch switching is local and pairwise (triggered head vs active head); `H` is chain configuration and bounds the switch depth identically on every node [FR22, FR58].

@@ -261,7 +261,7 @@ Part V makes clear that this preservation strategy also depends on compact repre
 
 - repeated chain-config content must remain compact enough to fit normal block production,
 - replayed balances must preserve the minimum fields needed for validation,
-- and carried-forward UTXOs must use a structure that remains portable across forks and re-additions.
+- and carried-forward UTXOs must use a structure that remains portable across branches and re-additions.
 
 This mechanism turns old historical state into compact current-state continuation.
 

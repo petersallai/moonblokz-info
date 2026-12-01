@@ -130,7 +130,7 @@ Parts III, IV, and V do not define concrete structs or persistence schemas, but 
 
 ### Tree-first rather than chain-first storage
 
-Any implementation that stores only the currently preferred chain would be incompatible with the source material. Forks, disconnected blocks, and later ancestor recovery are all first-class concerns.
+Any implementation that stores only the currently preferred chain would be incompatible with the source material. Side branches, disconnected blocks, and later ancestor recovery are all first-class concerns.
 
 ### Windowed-chain rather than immutable-full-history assumptions
 
