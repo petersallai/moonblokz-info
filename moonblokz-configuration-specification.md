@@ -476,82 +476,82 @@ Every reserved opcode is undefined and traps at runtime (§7.3). The reservation
 
 #### 7.2.3 Instruction reference
 
-Stack effects are written left-to-right with the **top of stack on the right**: `[x y] → [z]` consumes `y` from the top and `x` beneath it, and leaves `z`. All arithmetic is unsigned `u64`; every instruction costs one fuel unit (§7.3).
+Stack effects are written left-to-right with the **top of stack on the right**: `[lhs rhs] → [result]` consumes `rhs` from the top and `lhs` beneath it, and leaves `result`. All arithmetic is unsigned `u64`; every instruction costs one fuel unit (§7.3).
 
 **Control and return**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x01` | `RET` | — | `[x] → []` | Ends execution; `x` is the program's result. |
+| `0x01` | `RET` | — | `[value] → []` | Ends execution; `value` is the program's result. |
 | `0x02` | `JMP` | `rel: i16` | `[] → []` | Unconditional branch to `next_pc + rel`. |
-| `0x03` | `JMPZ` | `rel: i16` | `[x] → []` | Branch to `next_pc + rel` if `x == 0`. |
-| `0x04` | `JMPNZ` | `rel: i16` | `[x] → []` | Branch to `next_pc + rel` if `x != 0`. |
+| `0x03` | `JMPZ` | `rel: i16` | `[value] → []` | Branch to `next_pc + rel` if `value == 0`. |
+| `0x04` | `JMPNZ` | `rel: i16` | `[value] → []` | Branch to `next_pc + rel` if `value != 0`. |
 
 **Constants**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x10` | `PUSH_U8` | `imm: u8` | `[] → [x]` | Pushes `imm` zero-extended to `u64`. |
-| `0x11` | `PUSH_U16` | `imm: u16` | `[] → [x]` | Pushes `imm` zero-extended to `u64`. |
-| `0x12` | `PUSH_U32` | `imm: u32` | `[] → [x]` | Pushes `imm` zero-extended to `u64`. |
-| `0x13` | `PUSH_U64` | `imm: u64` | `[] → [x]` | Pushes `imm`. |
+| `0x10` | `PUSH_U8` | `imm: u8` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x11` | `PUSH_U16` | `imm: u16` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x12` | `PUSH_U32` | `imm: u32` | `[] → [value]` | Pushes `imm` zero-extended to `u64`. |
+| `0x13` | `PUSH_U64` | `imm: u64` | `[] → [value]` | Pushes `imm`. |
 
 **Stack**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x20` | `POP` | — | `[x] → []` | Discards the top. |
-| `0x21` | `DUP` | — | `[x] → [x x]` | Duplicates the top. |
-| `0x22` | `SWAP` | — | `[x y] → [y x]` | Exchanges the top two. |
+| `0x20` | `POP` | — | `[value] → []` | Discards the top. |
+| `0x21` | `DUP` | — | `[value] → [value value]` | Duplicates the top. |
+| `0x22` | `SWAP` | — | `[lhs rhs] → [rhs lhs]` | Exchanges the top two. |
 
 **Locals and arguments**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x30` | `LOAD` | `slot: u8` | `[] → [x]` | Pushes local slot `slot` (zero-initialized before execution). |
-| `0x31` | `STORE` | `slot: u8` | `[x] → []` | Writes `x` to local slot `slot`. |
-| `0x32` | `ARG` | `index: u8` | `[] → [x]` | Pushes argument `index` of the invocation. |
+| `0x30` | `LOAD` | `slot: u8` | `[] → [value]` | Pushes local slot `slot` (zero-initialized before execution). |
+| `0x31` | `STORE` | `slot: u8` | `[value] → []` | Writes `value` to local slot `slot`. |
+| `0x32` | `ARG` | `index: u8` | `[] → [value]` | Pushes argument `index` of the invocation. |
 
-**Arithmetic** — all binary, `[x y] → [z]`
+**Arithmetic** — all binary, `[lhs rhs] → [result]`
 
 | Op | Mnemonic | Semantics |
 |---|---|---|
-| `0x40` | `ADD` | `x + y`, saturating at `u64::MAX`. |
-| `0x41` | `SUB` | `x − y`, saturating at `0`. |
-| `0x42` | `MUL` | `x × y`, saturating at `u64::MAX`. |
-| `0x43` | `DIV` | `x / y`; **`0` when `y == 0`**. |
-| `0x44` | `MOD` | `x mod y`; **`0` when `y == 0`**. |
-| `0x45` | `MIN` | The smaller of `x` and `y`. |
-| `0x46` | `MAX` | The larger of `x` and `y`. |
+| `0x40` | `ADD` | `lhs + rhs`, saturating at `u64::MAX`. |
+| `0x41` | `SUB` | `lhs − rhs`, saturating at `0`. |
+| `0x42` | `MUL` | `lhs × rhs`, saturating at `u64::MAX`. |
+| `0x43` | `DIV` | `lhs / rhs`; **`0` when `rhs == 0`**. |
+| `0x44` | `MOD` | `lhs mod rhs`; **`0` when `rhs == 0`**. |
+| `0x45` | `MIN` | The smaller of `lhs` and `rhs`. |
+| `0x46` | `MAX` | The larger of `lhs` and `rhs`. |
 
 **Bitwise**
 
 | Op | Mnemonic | Stack | Semantics |
 |---|---|---|---|
-| `0x50` | `AND` | `[x y] → [z]` | Bitwise `x & y`. |
-| `0x51` | `OR` | `[x y] → [z]` | Bitwise `x \| y`. |
-| `0x52` | `XOR` | `[x y] → [z]` | Bitwise `x ^ y`. |
-| `0x53` | `NOT` | `[x] → [z]` | Bitwise complement of `x`. |
-| `0x54` | `SHL` | `[x y] → [z]` | `x << y`; **`0` when `y ≥ 64`**. |
-| `0x55` | `SHR` | `[x y] → [z]` | `x >> y`; **`0` when `y ≥ 64`**. |
+| `0x50` | `AND` | `[lhs rhs] → [result]` | Bitwise `lhs & rhs`. |
+| `0x51` | `OR` | `[lhs rhs] → [result]` | Bitwise `lhs \| rhs`. |
+| `0x52` | `XOR` | `[lhs rhs] → [result]` | Bitwise `lhs ^ rhs`. |
+| `0x53` | `NOT` | `[value] → [result]` | Bitwise complement of `value`. |
+| `0x54` | `SHL` | `[lhs rhs] → [result]` | `lhs << rhs`; **`0` when `rhs ≥ 64`**. |
+| `0x55` | `SHR` | `[lhs rhs] → [result]` | `lhs >> rhs`; **`0` when `rhs ≥ 64`**. |
 
-**Comparison** — all binary, `[x y] → [z]`, pushing `1` for true and `0` for false
+**Comparison** — all binary, `[lhs rhs] → [result]`, pushing `1` for true and `0` for false
 
 | Op | Mnemonic | Semantics |
 |---|---|---|
-| `0x60` | `EQ` | `x == y` |
-| `0x61` | `NE` | `x != y` |
-| `0x62` | `LT` | `x < y` |
-| `0x63` | `LTE` | `x ≤ y` |
-| `0x64` | `GT` | `x > y` |
-| `0x65` | `GTE` | `x ≥ y` |
+| `0x60` | `EQ` | `lhs == rhs` |
+| `0x61` | `NE` | `lhs != rhs` |
+| `0x62` | `LT` | `lhs < rhs` |
+| `0x63` | `LTE` | `lhs ≤ rhs` |
+| `0x64` | `GT` | `lhs > rhs` |
+| `0x65` | `GTE` | `lhs ≥ rhs` |
 
 **Host calls**
 
 | Op | Mnemonic | Immediate | Stack | Semantics |
 |---|---|---|---|---|
-| `0x70` | `GETCONFIG` | `key_id: u8`, `argc: u8` | `[x₀ … x_{argc−1}] → [v]` | Resolves parameter `key_id` through the host (§7.4) and pushes its value. A parameter takes no arguments, so the host accepts only `argc = 0` (§4.5); the VM itself consumes exactly `argc` operands from the stack, with argument `0` deepest and argument `argc−1` on top — the order in which they were pushed. |
-| `0x71` | `GETCHAININFO` | `key_id: u8`, `argc: u8` | `[x₀ … x_{argc−1}] → [v]` | Reads chain-info `key_id` through the host (§7.4) and pushes its value. Operand order and consumption are `GETCONFIG`'s exactly; adds no nesting depth (§4.6). |
+| `0x70` | `GETCONFIG` | `key_id: u8`, `argc: u8` | `[arg₀ … arg_{argc−1}] → [result]` | Resolves parameter `key_id` through the host (§7.4) and pushes its value. A parameter takes no arguments, so the host accepts only `argc = 0` (§4.5); the VM itself consumes exactly `argc` operands from the stack, with argument `0` deepest and argument `argc−1` on top — the order in which they were pushed. |
+| `0x71` | `GETCHAININFO` | `key_id: u8`, `argc: u8` | `[arg₀ … arg_{argc−1}] → [result]` | Reads chain-info `key_id` through the host (§7.4) and pushes its value. Operand order and consumption are `GETCONFIG`'s exactly; adds no nesting depth (§4.6). |
 
 `GETCONFIG` is how one parameter is defined in terms of another, and `GETCHAININFO` is how a parameter reads the chain. Both dispatch through the general host entry point of §7.4 rather than as special cases, which is why the second capability needed no new machinery. `GETCONFIG`'s nested evaluation draws from the same fuel budget as its caller (§7.3); `GETCHAININFO` cannot re-enter the VM at all, so it adds no nesting depth (§4.6).
 
@@ -699,7 +699,7 @@ pub const HOST_READ_CHAIN_INFO: u16 = 1;   // selector = chain-info id (§4.6, S
 
 Two host functions are allocated, and both are implemented. The entry point is general rather than parameter-specific so that later host capabilities are new `func_id` values rather than new trait methods — an added method is a breaking change for every implementor, an added identifier is not. The ratified chain-info space (§4.6) is the second such capability, and the reason the seam was shaped this way: `HOST_READ_CHAIN_INFO` = 1, selector = chain-info identifier, reached by `GETCHAININFO` (opcode `0x71`, §7.2.2). A `func_id` is permanent for the same reason its opcode is.
 
-The selector travels beside the arguments rather than inside them so that the machine can hand over a slice of its operand stack exactly as it stands. Folding the parameter identifier into `args` would mean assembling `[key, x₀ …]` somewhere, and the only place to assemble it without a second array is the operand stack itself — which borrows a free slot and makes `GETCONFIG` overflow a full stack even where its net stack effect is zero. Keeping them separate is what leaves the instruction's stack effect precisely what §7.2.3 states.
+The selector travels beside the arguments rather than inside them so that the machine can hand over a slice of its operand stack exactly as it stands. Folding the parameter identifier into `args` would mean assembling `[key, arg₀ …]` somewhere, and the only place to assemble it without a second array is the operand stack itself — which borrows a free slot and makes `GETCONFIG` overflow a full stack even where its net stack effect is zero. Keeping them separate is what leaves the instruction's stack effect precisely what §7.2.3 states.
 
 The remaining fuel is threaded through the call so that nested evaluation draws from the caller's budget. `None` propagates as a failed evaluation of the calling program.
 
