@@ -741,7 +741,7 @@ A second durable promotion is refused, not silently re-applied.
 
 The **blockchain** owns the storage handle and performs every storage call; the configuration module is a pure state machine over content bytes and has no storage dependency. This keeps the timing of the durable commit where the decision that triggers it lives — the FR8 ready transition — and avoids two owners of one `&mut` storage handle in a no-alloc, single-threaded design.
 
-Concretely: the blockchain calls `StorageTrait::set_chain_configuration` at the durable commit, and `StorageTrait::load_control_data` at startup, passing the chain-config block **payload** — the content region plus its FR7 content signature — to the configuration module in both directions. The payload rather than the content alone, so the module derives the content boundary from the same envelope walk the Tier-1 check already performed, instead of a second content-only walker; the module's content reads then return the content region, which is what FR8 compares and FR17 keys on.
+Concretely: the blockchain calls `StorageTrait::set_chain_configuration` at the durable commit, and `StorageTrait::load_control_data` at startup, passing the chain-config block **payload** — the content region plus its FR7 content signature — to the configuration module in both directions. The payload rather than the content alone, so the module derives the content boundary from the same envelope walk the Tier 1 check already performed, instead of a second content-only walker; the module's content reads then return the content region, which is what FR8 compares and FR17 keys on.
 
 ### 8.3 Persistence of the tentative state
 
