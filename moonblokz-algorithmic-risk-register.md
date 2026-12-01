@@ -287,7 +287,7 @@ FR26 classifies a support whose deviation is not on the receiver's active chain 
 
 ### AR-024 — Forgeable `AddBlock` relay identity
 
-An attacker reads `(sequence, CRC32C)` from a real block's first packet header and builds its own block with that sequence, fixing four bytes to hit the checksum. If a node admits the forgery first, the bridge reports it as added, the node's recently-received list holds `(sequence, CRC32C)`, and the node drops the real block's packets as already held; a `CheckIfAlreadyHaveMessage` reply from the bridge can do the same. The analogue for transactions is AR-011.
+An attacker reads `(sequence, CRC32C)` from a real block's first packet header and builds its own block with that sequence, fixing four bytes to hit the checksum. If a node admits the forgery first, the node runtime reports it as added, the node's recently-received list holds `(sequence, CRC32C)`, and the node drops the real block's packets as already held; a `CheckIfAlreadyHaveMessage` reply from the node runtime can do the same. The analogue for transactions is AR-011.
 
 ## Analysis Models
 

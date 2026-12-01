@@ -273,7 +273,7 @@ Carries:
 - CRC32C payload checksum
 - block payload bytes
 
-The block bytes fit at most `RADIO_MAX_MESSAGE_SIZE − 13 = 2000` B, less than the reference block capacity `MAX_BLOCK_SIZE = 2016` B: `add_block_with` copies the bytes into a fixed message buffer, so a 2001–2016 B block panics on the slice. This is LoRa-transport-specific and pre-existing, recorded by Story 6.15 and not fixed there; the owner is the radio / bridge layer.
+The block bytes fit at most `RADIO_MAX_MESSAGE_SIZE − 13 = 2000` B, less than the reference block capacity `MAX_BLOCK_SIZE = 2016` B: `add_block_with` copies the bytes into a fixed message buffer, so a 2001–2016 B block panics on the slice. This is LoRa-transport-specific and pre-existing, recorded by Story 6.15 and not fixed there; the owner is the radio / node-runtime layer.
 
 ### `AddTransaction`
 
@@ -295,7 +295,7 @@ The constructor is currently named `get_mempool_state_with`, even though the mes
 
 ### `Support`
 
-Carries the header (type, sender, sequence, supporter; 13 B) ‖ proposer `u32` ‖ `deviation_block_hash` 32 B ‖ signature over `"MBSUP" ‖ proposer ‖ deviation_sequence ‖ deviation_block_hash` (45 B signed content: little-endian `u32` proposer and sequence, [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md) §Encodings, DEC-218), 113 / 97 / 145 B with Schnorr / `bls-min-sig` / `bls-min-pk`, one packet each (DEC-187, built in Story 6.5; per-scheme sizes DEC-251, built in Story 6.17). The constructor `support_with` refuses a signature that would make the message exceed one packet (`MessageError::MessageSizeOverflow`). Bytes `[5..len)` (sequence, supporter, proposer, hash, signature) are the hop-invariant body, served by `support_body()`, that the bridge passes to the blockchain's `receive_support` (DEC-229).
+Carries the header (type, sender, sequence, supporter; 13 B) ‖ proposer `u32` ‖ `deviation_block_hash` 32 B ‖ signature over `"MBSUP" ‖ proposer ‖ deviation_sequence ‖ deviation_block_hash` (45 B signed content: little-endian `u32` proposer and sequence, [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md) §Encodings, DEC-218), 113 / 97 / 145 B with Schnorr / `bls-min-sig` / `bls-min-pk`, one packet each (DEC-187, built in Story 6.5; per-scheme sizes DEC-251, built in Story 6.17). The constructor `support_with` refuses a signature that would make the message exceed one packet (`MessageError::MessageSizeOverflow`). Bytes `[5..len)` (sequence, supporter, proposer, hash, signature) are the hop-invariant body, served by `support_body()`, that the node runtime passes to the blockchain's `receive_support` (DEC-229).
 
 An FR71 twin round's supports are ordinary `Support` messages; the specified `TwinVote` (0x0A) was withdrawn (DEC-276, withdrawing DEC-202).
 

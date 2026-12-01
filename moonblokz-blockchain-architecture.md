@@ -79,18 +79,18 @@ The architecture work was reframed from the BMAD default deliverables (generic t
 
 ### 1.3 The single-outcome scheduling-pull API pattern
 
-Every state-changing call returns **at most ONE outcome** (one semantic effect: one outbound, one classification, one phase transition) and a `NextCall` deadline (`At(absolute_monotonic_ms)` / `Idle`) telling the bridge layer when to call back.
+Every state-changing call returns **at most ONE outcome** (one semantic effect: one outbound, one classification, one phase transition) and a `NextCall` deadline (`At(absolute_monotonic_ms)` / `Idle`) telling the node runtime when to call back.
 
 If the blockchain has more work pending (e.g., a queued parent-recovery request after relaying a block), it returns `NextCall::At(now)` (the caller-supplied monotonic time — any now-or-past instant fires immediately) and emits the second outcome on the next call. Read-only queries do **not** change scheduling and do **not** carry a `NextCall`.
 
 **Why:**
 1. Radio outgoing queue overflow prevention — many FRs specify required delays between protocol actions; one-outcome-per-call lets the blockchain self-regulate its outbound rate naturally.
 2. Simpler API surface — no `BoundedOutboundList`, no batch-drain helpers, no list-of-effects enum variants.
-3. Bridge layer simplicity — the bridge's `embassy::select` loop only needs one `Timer::at(next_due)` arm.
+3. Node-runtime simplicity — the node runtime's `embassy::select` loop only needs one `Timer::at(next_due)` arm.
 
-### 1.4 Bridge layer = `moonblokz-node-runtime`
+### 1.4 Node runtime = `moonblokz-node-runtime`
 
-The radio↔blockchain integration lives in a **separate, hardware-independent bridge crate** (`moonblokz-node-runtime`), not inside the blockchain. It provides the embassy tasks (on `embassy-sync` / `embassy-time` / `embassy-futures` only), generic over the radio device, the storage backend and the crypto scheme, so the RP2040 firmware and the radio simulator run the same bridge. The board binary (`moonblokz-node-rp2040`) owns the executor, the core assignment, the peripherals, the stacks and the capacity profile, and spawns the runtime's tasks (DEC-288). The runtime exposes one generic `async fn run`, which holds the `Blockchain` slot in the calling task's future; the board loads the key and constructs the crypto instance (DEC-290). The bridge handles:
+The radio↔blockchain integration lives in a **separate, hardware-independent node-runtime crate** (`moonblokz-node-runtime`), not inside the blockchain. It provides the embassy tasks (on `embassy-sync` / `embassy-time` / `embassy-futures` only), generic over the radio device, the storage backend and the crypto scheme, so the RP2040 firmware and the radio simulator run the same node runtime. The board binary (`moonblokz-node-rp2040`) owns the executor, the core assignment, the peripherals, the stacks and the capacity profile, and spawns the runtime's tasks (DEC-288). The runtime exposes one generic `async fn run`, which holds the `Blockchain` slot in the calling task's future; the board loads the key and constructs the crypto instance (DEC-290). The node runtime handles:
 - Translating `RadioMessage` enum variants (from `moonblokz-radio-lib`) into blockchain semantic calls (`receive_block`, `receive_transaction`, `receive_support`).
 - Translating outcome variants back into radio outgoing messages via `MessageProcessingResult` (radio crate's existing enum, FR66).
 - Scheduling: a single `embassy::select` loop with one `Timer::at(NextCall)` arm.
@@ -117,7 +117,7 @@ graph TB
     subgraph Vote["moonblokz-vote (new sub-crate)"]
         VE["VoteEngine&lt;MAX_NODES&gt;"]
     end
-    subgraph Runtime["moonblokz-node-runtime (new bridge crate)"]
+    subgraph Runtime["moonblokz-node-runtime (new node-runtime crate)"]
         BR["select! { radio_msg | timer | local_api }"]
     end
     subgraph Types["moonblokz-chain-types (extended)"]
@@ -149,7 +149,7 @@ graph TB
 **New crates introduced by this architecture:**
 1. `moonblokz-mempool` — extracted from blockchain per FR30 (mempool is separate module)
 2. `moonblokz-vote` — extracted as its own concern (vote engine is separate from the radio-side scoring module per PRD FR55)
-3. `moonblokz-node-runtime` — hardware-independent bridge layer: the embassy tasks and the radio↔blockchain glue; the board binary `moonblokz-node-rp2040` owns the executor, the cores and the peripherals (DEC-288)
+3. `moonblokz-node-runtime` — hardware-independent node runtime: the embassy tasks and the radio↔blockchain glue; the board binary `moonblokz-node-rp2040` owns the executor, the cores and the peripherals (DEC-288)
 4. `moonblokz-configuration` — holds chain-config state, the shared parameter registry, the code-baked defaults, and content acceptance per FR7 / FR8 / FR17 / FR49 / FR56
 5. `moonblokz-vm` — the bytecode execution engine the configuration crate drives for computed parameters (FR56 mini-VM); a self-contained crate that depends on no MoonBlokz crate and interprets none of the identifiers it passes, so the post-MVP smart-contract runtime can build on it
 
@@ -326,7 +326,7 @@ impl<...> Blockchain<...> {
     pub fn query_transaction_state(&self, tx_hash: &[u8; 32]) -> Result<TransactionState, TxStateQueryError>; // FR40
     pub fn query_balance(&self, node_id: u32) -> Result<u64, BalanceQueryError>;                     // FR41
     pub fn query_top_mempool_items(&self, snapshot_hash_crc32s: &[u32]) -> Option<TransactionView<'_>>; // FR43 (annotation); not-ready gating shaped in Epic 10
-    pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the FR13 addendum's bytes, read by the bridge in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
+    pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the FR13 addendum's bytes, read by the node runtime in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
     pub fn is_block_known(&self, hash: &[u8; 32]) -> bool;
     pub fn is_transaction_known(&self, hash: &[u8; 32]) -> bool;
     pub fn current_phase(&self) -> LifecyclePhase;
@@ -336,7 +336,7 @@ impl<...> Blockchain<...> {
 }
 ```
 
-`receive_support` takes the radio `Support` message's hop-invariant body, bytes `[5..len)`: `deviation_sequence u32 ‖ supporter_node_id u32 ‖ proposer_node_id u32 ‖ deviation_block_hash [32] ‖ support_signature`, little-endian, 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk` (DEC-251). The bridge builds the `SupportView` with `SupportView::from_bytes`, the FR26 (i) length check, and drops a `None` without relay; the type byte and the relay sender are not part of the body (DEC-229, Story 6.5).
+`receive_support` takes the radio `Support` message's hop-invariant body, bytes `[5..len)`: `deviation_sequence u32 ‖ supporter_node_id u32 ‖ proposer_node_id u32 ‖ deviation_block_hash [32] ‖ support_signature`, little-endian, 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk` (DEC-251). The node runtime builds the `SupportView` with `SupportView::from_bytes`, the FR26 (i) length check, and drops a `None` without relay; the type byte and the relay sender are not part of the body (DEC-229, Story 6.5).
 
 ### 3.2 Outcome enums (single-outcome pattern)
 
@@ -367,7 +367,7 @@ pub enum ReceiveBlockOutcome {
 }
 
 pub enum ReceiveSupportOutcome {                                   // FR26 (Story 6.5, DEC-229) — no payload (FR10 minimal response)
-    Accepted,                                                         // relay: the bridge reports NewSupportAdded to the radio layer
+    Accepted,                                                         // relay: the node runtime reports NewSupportAdded to the radio layer
     Rejected,                                                         // drop, no relay (also a SupportView::from_bytes None)
 }
 
@@ -378,7 +378,7 @@ pub enum ReceiveSupportOutcome {                                   // FR26 (Stor
 // produced by `process_genesis`; see §3.6 and decision row 19.)
 ```
 
-`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the bridge frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. Story 7.5 adds two steps around it: FR15's re-evaluation of the Deferred entries runs first, once per call in which FR32 step (3) ran, Ready only (DEC-371), and FR13 last, only while the outcome is still `AcceptedSilently` — when support is due, FR13 does not run in that call and nothing is held for a later one (DEC-378). The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds.
+`SupportMessage` (Story 6.4, DEC-215) is an owned value with public fields — `supporter_node_id`, `proposer_node_id`, `deviation_sequence: u32`, `deviation_block_hash: [u8; HASH_SIZE]` and `support_signature: [u8; MULTI_SIGNATURE_SIZE]`, the backend's serialized multi-signature — 108 / 92 / 140 B with Schnorr / `bls-min-sig` / `bls-min-pk`, carried on the stack only by `receive_block`'s return; the node runtime frames it into the radio `Support` (113 / 97 / 145 B, DEC-251). It replaces a borrowed `SupportView<'a>`, which would have needed a 113 B static scratch buffer and a lifetime on every caller; `SupportView` names only the inbound borrowed view of `receive_support` (§3.1, Story 6.5). Support is decided once, at the end of `receive_block`, so the FR2 gates still see `AcceptedSilently`. Story 7.5 adds two steps around it: FR15's re-evaluation of the Deferred entries runs first, once per call in which FR32 step (3) ran, Ready only (DEC-371), and FR13 last, only while the outcome is still `AcceptedSilently` — when support is due, FR13 does not run in that call and nothing is held for a later one (DEC-378). The DEC-203 re-evaluation at a grace expiry emits its support from `on_tick`, through a `TickOutcome` variant that Story 8.5 adds.
 
 ### 3.3 Mempool sub-crate API
 
@@ -470,7 +470,7 @@ Construction is a single infallible in-place constructor, `init`, used by **ever
 
 **Restart footprint (ratified 2026-09-20).** `StorageTrait` has no delete: freeing a slot releases it in memory, and its durable bytes survive until the next `save_block` overwrites them. Storage cannot tell a released slot from a live one, so blocks deleted before a restart come back in the rebuild. This is safe because every deletion driver is deterministic and re-fires — the FR3/FR6 pass re-condemns an invalid candidate block, and the restart's FR8 lock-time cleanup re-runs over everything off the candidate — so the node converges; the rebuilt tree is not claimed to equal the pre-shutdown tree.
 
-**Genesis two-block bootstrap** (per `moonblokz-info` Part IV) — both blocks are built in the single `process_genesis` call and returned together so the bridge broadcasts both, lowest-sequence first:
+**Genesis two-block bootstrap** (per `moonblokz-info` Part IV) — both blocks are built in the single `process_genesis` call and returned together so the node runtime broadcasts both, lowest-sequence first:
 - **Block #0** — transaction block: node #0's own registration + an initial self-transfer of `initial_total_network_currency`.
 - **Block #1** — chain-config block: encodes `initial_chain_config_bytes`; its `previous_hash` chains to Block #0 and it is signed over its full canonical content. It is **not** emitted from a later `on_tick` — that split (former decision row 19) is superseded.
 
@@ -510,7 +510,7 @@ pub enum TickOutcome<'a> {
 - Different precondition contracts (empty vs. populated chain vs. specifically node-zero) are clearer as separate entry points than as one `initialize(mode, ...)`.
 - Different parameter shapes — genesis needs `initial_total_network_currency` + `initial_chain_config_bytes`; join/restart don't.
 - Different outcome types reflect distinct effect spaces.
-- The bridge layer is structured around the boot-mode decision anyway (a CLI flag or stored-state probe); a single method would just push the dispatch one level deeper.
+- The node runtime is structured around the boot-mode decision anyway (a CLI flag or stored-state probe); a single method would just push the dispatch one level deeper.
 
 Note (post-genesis-redesign): construction itself is now unified in the single `init`; the boot-mode distinctions above are realized as follow-ups on the constructed instance (genesis = `process_genesis`), not as separate constructors.
 
@@ -519,7 +519,7 @@ Note (post-genesis-redesign): construction itself is now unified in the single `
 | # | Question | Decision | Rationale |
 |---|---|---|---|
 | 1 | Should `node_zero_pk` be a parameter to every init method? | **Yes** — it is an `init` parameter, so every boot path has it | Code-level bootstrap-of-trust protection: during stored-chain validation, `node_zero_pk` must come from an out-of-band trusted source; otherwise corrupted storage could provide a false trust anchor. On the RP2040 it is baked into the board build (`MOONBLOKZ_NODE_ZERO_PUBLIC_KEY`, DEC-291). |
-| 2 | Entropy-source trait or a plain seed parameter? | **`node_seed: [u8; 32]`** (`prng_seed: u64` until Story 7.5, DEC-377) | The bridge layer produces the seed: on the RP2040 `moonblokz_node_runtime::node_seed` hashes the private key with 32 bytes of `RoscRng` (DEC-296 as amended by DEC-377), so it is secret and fresh per boot, as the FR26 relay-dedupe salt derived from it requires (DEC-230). The blockchain derives its sub-seeds from it (§2.3) and stores no root. |
+| 2 | Entropy-source trait or a plain seed parameter? | **`node_seed: [u8; 32]`** (`prng_seed: u64` until Story 7.5, DEC-377) | The node runtime produces the seed: on the RP2040 `moonblokz_node_runtime::node_seed` hashes the private key with 32 bytes of `RoscRng` (DEC-296 as amended by DEC-377), so it is secret and fresh per boot, as the FR26 relay-dedupe salt derived from it requires (DEC-230). The blockchain derives its sub-seeds from it (§2.3) and stores no root. |
 | 3 | Should `own_node_id` be a parameter to the genesis bootstrap? | **Implicit 0** — `process_genesis` requires the instance's `local_node_id == 0` (else `LocalNodeIdNotZero`), rather than taking a separate id | The genesis context is by definition “I am node #0”. The trust anchor (`node_zero_public_key`) is supplied once at `init`. |
 | 4 | What is the state of `chain_config: X` at genesis? | **Empty-state implementor**; `initial_chain_config_bytes` is retained during `process_genesis` and emitted as Block #1 in the same call | The `chain_config` becomes authoritative content when Block #1 is built. Durable-lock semantics land in Story 5.6. |
 | 5 | `storage: S` preconditions in the 3 cases | genesis: **empty**; join: **empty**; restart: **non-empty + well-formed** | The init method returns a `Rejected` outcome if the precondition is not met; it does not panic. |
@@ -1081,7 +1081,7 @@ Tasks to bring the empty `moonblokz-blockchain` directory and the existing depen
 | 1 | Establish empty `moonblokz-blockchain/` directory for the new crate | filesystem | Greenfield scaffold; the new crate lives in its own directory. |
 | 2 | Scaffold `moonblokz-mempool/` crate (new sibling) | filesystem | See §3.3 API surface. |
 | 3 | Scaffold `moonblokz-vote/` crate (new sibling) | filesystem | See §3.4 API surface. |
-| 4 | Scaffold `moonblokz-node-runtime/` bridge crate | filesystem | embassy::select loop + radio↔blockchain glue. Built (12.1): boot, `NextCall` timer, local commands; the radio mapping follows. |
+| 4 | Scaffold `moonblokz-node-runtime/` crate | filesystem | embassy::select loop + radio↔blockchain glue. Built (12.1): boot, `NextCall` timer, local commands; the radio mapping follows. |
 | 5 | Add three-type model to `moonblokz-chain-types` | existing crate | `Block` (Owned) + `BlockView<'_>` + `BlockBuilder` per FR61. Also Transaction triplet. |
 | 6 | Rename `Block` → `BlockView` where applicable in chain-types | existing crate | Per Step 5 user directive: current `Block` is actually a view. |
 | 7 | Radio-lib getter API additions | `moonblokz-radio-lib` | Expose radio-derived score input cleanly for vote sub-crate (per PRD FR55 `scoring_module` boundary). |
@@ -1098,7 +1098,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
 | # | Decision | Rationale |
 |---|---|---|
 | 1 | Single-outcome scheduling-pull API pattern | Radio queue overflow prevention; FR-defined delays self-rate-limit |
-| 2 | Bridge layer as separate `moonblokz-node-runtime` crate | Embassy runtime ownership separation; blockchain stays sync no_std |
+| 2 | Node runtime as a separate `moonblokz-node-runtime` crate | Embassy runtime ownership separation; blockchain stays sync no_std |
 | 3 | Three-type model (Owned / View / Builder) for Block + Transaction | Outcome enums stay ~16 B (borrow) not 2 KB (owned) |
 | 4 | Mempool + vote extracted into separate sub-crates | FR30 + FR55 (`scoring_module` boundary); clean concern separation |
 | 5 | Const-generic Blockchain\<C, S, X, MAX_NODES, ...\> | Compile-time configuration without alloc |
@@ -1117,7 +1117,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
 | 18 | ~~Three separate `initialize_*` constructors (genesis / join / restart)~~ **Superseded:** a single in-place constructor `init` for every node + role-specific follow-ups (genesis = `process_genesis`). Distinct precondition contracts remain, now as follow-ups rather than constructors. Join and restart share `initialize_from_storage` (Story 5.10). | — |
 | 19 | ~~Genesis two-block bootstrap split across `initialize_genesis` + next `on_tick`~~ **Superseded:** `process_genesis` builds **both** Block #0 and Block #1 in one call and returns both for radio broadcast; there is no `GenesisChainConfigCreated` tick effect. New reject reason `GenesisRejectReason::StorageNotEmpty` guards re-genesis of a non-empty chain. The return is a plain `Result<GenesisBlocks, GenesisRejectReason>` — a bare `GenesisBlocks { block_zero, block_one }` struct (no `Rejected` variant; refusal is the `Err`) and **no `NextCall`/`now`**: genesis is one-per-chain with no immediately-scheduled follow-up, so it is kept out of the single-outcome scheduling-pull contract. | — |
 | 20 | `node_zero_pk` is an `init` parameter on every boot path | Bootstrap of trust: it must come from an out-of-band trusted source (baked into firmware); corrupted storage cannot forge the trust anchor |
-| 21 | Entropy: one plain seed parameter, `node_seed: [u8; 32]` since Story 7.5 (was `prng_seed: u64`) | The bridge layer produces the seed, key-derived and fresh per boot (DEC-377; on the RP2040 the key plus `RoscRng`, DEC-296); the blockchain derives a sub-seed per consumer and stores no root (§2.3) |
+| 21 | Entropy: one plain seed parameter, `node_seed: [u8; 32]` since Story 7.5 (was `prng_seed: u64`) | The node runtime produces the seed, key-derived and fresh per boot (DEC-377; on the RP2040 the key plus `RoscRng`, DEC-296); the blockchain derives a sub-seed per consumer and stores no root (§2.3) |
 | 22 | `ApprovalAccumulator` fixed `MAX_BLOCK_SIZE` buffer (~2 KB), crypto-agnostic — **superseded by DEC-195 / DEC-236** | The DEC-194 weights need the complete signer set, so the accumulator keeps the ranked subgroup and `r_eff` serialized supports and aggregates once at build time (§6.5) |
 | 23 | `SNAKE_CHAIN_LENGTH_MAX` is a capacity, not the window length | `W` must be identical on every node of a chain, so it is chain configuration (FR56); a node cannot resize compile-time arrays from chain content, so the const generic bounds it and acceptance checks `W ≤ SNAKE_CHAIN_LENGTH_MAX` (2026-08-14) |
 | 24 | No `VERIFICATION_HORIZON` const generic | `H` is bounded by the chain-configured `W` (`H ≤ W`; `H < W` since DEC-207), so a build-time `H` could not honour it; the unused generic was removed with Story 5.11 (2026-10-08). Since DEC-160 `H` is itself chain configuration (ID 30) |
