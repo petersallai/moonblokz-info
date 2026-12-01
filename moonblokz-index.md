@@ -83,7 +83,7 @@ This document explains:
 
 - the threat-model boundary, the severity scale and the status lifecycle from *Open* to *Mitigated*,
 - each risk with its severity, treatment options, linked open decision or owner story, and sources,
-- the evidence behind the ratings (vote-concentration, switch-depth-depth, subgroup-majority and approval-liveness models) and their assumptions,
+- the evidence behind the ratings (vote-concentration, switch-depth, subgroup-majority and approval-liveness models) and their assumptions,
 - and the assessment of the summary's §16 security-relevant facts.
 
 It is explicitly **not authoritative**: ratings and treatments are assessments, and a treatment binds only through a [Decision Register](./moonblokz-decision-register.md) entry. Use it to pick risk-reduction work for a sprint and to check whether a weakness is already known.
@@ -188,7 +188,7 @@ This document explains:
 - how MoonBlokz distinguishes nodes from addresses,
 - why unreliable radio communication turns the chain into a block-tree,
 - why bounded storage leads to the `snake_chain` model,
-- how the collecting and Ready phases, joined by a validating processing transition, shape blockchain behavior,
+- how the Collecting and Ready phases, joined by the validating Processing phase, shape blockchain behavior,
 - why parseability, connectivity, and full validity may emerge in stages,
 - why the blockchain module is now best understood as a semantic event state machine,
 - which blockchain-facing states are primary versus derived operational views,
@@ -264,7 +264,7 @@ This document explains:
 - how bounded storage changes blockchain engineering responsibilities,
 - how restart, persistence, and reconciliation should be anchored in a compact authoritative base,
 - how canonical binary representation, serialization, and radio packetization affect design,
-- how Processing-phase restart policy, retention cost, mempool behavior, and branch-switch recomputation affect engineering design,
+- how Processing-phase restart policy, tail-drop cost, mempool behavior, and chain-switch recomputation affect engineering design,
 - which values should remain configurable,
 - and which article-era gaps are now settled, with pointers to the requirement, architecture, or configuration source that settles each.
 
