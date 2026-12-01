@@ -101,10 +101,10 @@ Common: every referenced id (initializer, receiver, balance-input initializer, b
 ## 7. Vote dynamics and creator selection
 
 For every accepted block `b` with creator `c`, in order [FR37]:
-1. `∀ n: av(n) += min(⌊av(n)·vi / vote_scale⌋, vote_scale)` — anti-capture interest, `c` included.
+1. `∀ n: av(n) += min(⌊av(n)·vote_interest / vote_scale⌋, vote_scale)` — anti-capture interest, `c` included.
 2. `∀ n ∈ {tx.vote : tx ∈ b}`, carry-forward excluded: `av(n) += vote_scale` once, however many transactions name `n` (DEC-176), unless `n` is in an FR72 credit drop or a late-node hold at `b` (DEC-279, DEC-337).
 3. `av(c) := 0`. A deviation block additionally sets `av(first_voted_node) := 0`.
-4. Liveness credit: if `s ≥ H` and `vi > 0`, the creator `n` of block `s − H` gains `av(n) += ⌈vote_scale/vi⌉`, unless `n = c`, `n` is in a late-node hold or its FR72 credit drop, `b` is a twin fact block naming `n`, or `b` is a deviation block whose `first_voted_node` is `n` [DEC-178, DEC-279, DEC-337, DEC-342]; `n` is read from block `s − H`'s header [DEC-339].
+4. Liveness credit: if `s ≥ H` and `vote_interest > 0`, the creator `n` of block `s − H` gains `av(n) += ⌈vote_scale/vote_interest⌉`, unless `n = c`, `n` is in a late-node hold or its FR72 credit drop, `b` is a twin fact block naming `n`, or `b` is a deviation block whose `first_voted_node` is `n` [DEC-178, DEC-279, DEC-337, DEC-342]; `n` is read from block `s − H`'s header [DEC-339].
 5. Overflow of any `av` ⇒ the block is invalid.
 
 Header snapshots: `consumed_votes(b)` is `av(c)` after step 1 and before step 2. A deviation block's `consumed_votes_from_first_voted_node` is that node's value at the same point; it is verified at Tier 3 and used to undo the penalty, but it adds no branch value. So a block's own credits never enter its value, while step 3 still wipes the credits `b` gave `c` [FR37, DEC-156].
