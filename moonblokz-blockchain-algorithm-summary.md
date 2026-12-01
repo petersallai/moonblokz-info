@@ -101,10 +101,10 @@ Common: every referenced id (initializer, receiver, balance-input initializer, b
 ## 7. Vote dynamics and creator selection
 
 For every accepted block `b` with creator `c`, in order [FR37]:
-1. `∀ n: av(n) += min(⌊av(n)·vi / vs⌋, vs)` — anti-capture interest, `c` included.
-2. `∀ n ∈ {tx.vote : tx ∈ b}`, carry-forward excluded: `av(n) += vs` once, however many transactions name `n` (DEC-176), unless `n` is in an FR72 credit drop or a late-node hold at `b` (DEC-279, DEC-337).
+1. `∀ n: av(n) += min(⌊av(n)·vi / vote_scale⌋, vote_scale)` — anti-capture interest, `c` included.
+2. `∀ n ∈ {tx.vote : tx ∈ b}`, carry-forward excluded: `av(n) += vote_scale` once, however many transactions name `n` (DEC-176), unless `n` is in an FR72 credit drop or a late-node hold at `b` (DEC-279, DEC-337).
 3. `av(c) := 0`. A deviation block additionally sets `av(first_voted_node) := 0`.
-4. Liveness credit: if `s ≥ H` and `vi > 0`, the creator `n` of block `s − H` gains `av(n) += ⌈vs/vi⌉`, unless `n = c`, `n` is in a late-node hold or its FR72 credit drop, `b` is a twin fact block naming `n`, or `b` is a deviation block whose `first_voted_node` is `n` [DEC-178, DEC-279, DEC-337, DEC-342]; `n` is read from block `s − H`'s header [DEC-339].
+4. Liveness credit: if `s ≥ H` and `vi > 0`, the creator `n` of block `s − H` gains `av(n) += ⌈vote_scale/vi⌉`, unless `n = c`, `n` is in a late-node hold or its FR72 credit drop, `b` is a twin fact block naming `n`, or `b` is a deviation block whose `first_voted_node` is `n` [DEC-178, DEC-279, DEC-337, DEC-342]; `n` is read from block `s − H`'s header [DEC-339].
 5. Overflow of any `av` ⇒ the block is invalid.
 
 Header snapshots: `consumed_votes(b)` is `av(c)` after step 1 and before step 2. A deviation block's `consumed_votes_from_first_voted_node` is that node's value at the same point; it is verified at Tier 3 and used to undo the penalty, but it adds no branch value. So a block's own credits never enter its value, while step 3 still wipes the credits `b` gave `c` [FR37, DEC-156].
@@ -133,9 +133,9 @@ The expected creator after block `s` is the top of the creator order; zero-vote 
 **Support** [FR12]: node `n` signs iff `p − 1` lies on `n`'s active chain (`d` may be a sibling of an approval-less deviation, whose signature `n` then verifies itself; DEC-200) ∧ `x` is inside `n`'s local grace window ∧ `n ∈ A'` ∧ `n ∈` subgroup ∧ `n` has not supported a different block for the same `(x, p)` ∧ `n` holds neither an evidence block for `p` on its active chain nor a validated block by `u` at `p` (DEC-183, DEC-239, DEC-260) ∧ `p` lies above `n`'s monotone support floor `F` (the ready-entry head, raised to `S_head − H` at each evaluation; DEC-219) ∧ `d`'s own drop at `p` (block `p − W`) leaves no replay obligation unsatisfied (DEC-240); the signature covers the 45 B `"MBSUP" ‖ x ‖ p ‖ hash(d)` [DEC-187, DEC-218]. Relay [FR26]: Accepted iff the format is valid ∧ not an LRU duplicate, plus — when evaluable — signature valid, tuple coherent, and, if `d` is on the local active chain, supporter ∈ subgroup ∧ no evidence yet.
 
 **Evidence** [FR27]: only the proposer `x` accumulates, exactly `r_eff` supports, one per subgroup rank (DEC-236); it then emits evidence `e` with
-`supporter_vote_sum = B_k − cv(d)`, `B_k = h·Σ_{j=0..k} (s_j + vs)`, `h = ⌊m/2⌋ + 1`, `vs` = `vote_scale`,
+`supporter_vote_sum = B_k − cv(d)`, `B_k = h·Σ_{j=0..k} (s_j + vote_scale)`, `h = ⌊m/2⌋ + 1`, `vote_scale` = `vote_scale`,
 where `s_j` is the accumulated vote at `p − 1`, after step 1 of §7, of the node at rank `j` of the creator order at `p − 1` (`s_0` of `u`, `s_k` of `x`, `k ≥ 1`), `cvf = s_0` and `cv(d) = s_k` [DEC-216],
-independent of which `r` members signed. Only `x` may create blocks above `d` on that branch, up to `e`, which must close the run and name `p`; replays end by `p + H − 1` and `e` by `p + H`; any violation is exact evidence [DEC-258, DEC-261]. Intervening replay blocks and `e` carry `consumed_votes = 0` and `first_voted_node = x`; replays are spaced by `deviation_replay_insertion_delay_ms`, and `e` is emitted without delay [FR29]; `x` emits no replay at `tip + 1 ≥ p + H`, complete package or not [DEC-240, DEC-258]. Insufficient support does not widen the subgroup: the next grace expiry admits the next candidate, with a fresh subgroup [ADR-015]. Contribution at `p`: `v(d) + v(e) = B_k ≥ h·(cvf + 2·vs)`, more than `h` of the largest normal blocks at `p` (none exceeds `cvf`), so within `H` it beats any normal branch; `B_{k+1} − B_k = h·(s_{k+1} + vs)`, so a late earlier evidence needs about `h` accomplice blocks to win [FR12 (a), DEC-216].
+independent of which `r` members signed. Only `x` may create blocks above `d` on that branch, up to `e`, which must close the run and name `p`; replays end by `p + H − 1` and `e` by `p + H`; any violation is exact evidence [DEC-258, DEC-261]. Intervening replay blocks and `e` carry `consumed_votes = 0` and `first_voted_node = x`; replays are spaced by `deviation_replay_insertion_delay_ms`, and `e` is emitted without delay [FR29]; `x` emits no replay at `tip + 1 ≥ p + H`, complete package or not [DEC-240, DEC-258]. Insufficient support does not widen the subgroup: the next grace expiry admits the next candidate, with a fresh subgroup [ADR-015]. Contribution at `p`: `v(d) + v(e) = B_k ≥ h·(cvf + 2·vote_scale)`, more than `h` of the largest normal blocks at `p` (none exceeds `cvf`), so within `H` it beats any normal branch; `B_{k+1} − B_k = h·(s_{k+1} + vote_scale)`, so a late earlier evidence needs about `h` accomplice blocks to win [FR12 (a), DEC-216].
 
 **Twin conflict** [FR70–FR72]: twins = same creator `c`, sequence `s` and parent `P`, different hash (different parents are legitimate). Honest nodes never sign a second child of a parent. A ready node holds its first-adopted twin. The entitled creator of a branch carrying a twin makes a fact block after due replays. At `q ≤ s + H − 1` it opens a run like a deviation block: its creator holds every replay until its support package is complete, then emits the replays and a type-4 approval by `q + H`; above it the block is penalty-only. The round's subgroup: `seed = H("twin" ‖ s ‖ currency(P) ‖ c ‖ j)` over `A` at `P` without `c`, `j` the proposer's rank at `q − 1`, shared by both sides; members support only a fact block whose parent is on their active chain, one side per `(c, s, j)`. An approved fact block lifts the hold; both approved → FR21. Without an approval, grace retries make sibling fact blocks as ordinary deviations. Penalty: `av(c) := 0`, then no credit for `H` blocks. The block carries ordinary `consumed_votes` [DEC-276..282].
 
@@ -183,7 +183,7 @@ For a dropping transaction block `t` with unspent set `O = {o : U_t[o] = 1}`: on
 - Genesis: node #0 self-transfer of `initial_total_network_currency` [FR54].
 - Creator credit per accepted block: `mining_reward` (minted) + fees (T1/T2 explicit `fee`, T3 `in − out`, carry-forward 0) + `replay_block_reward` per replay-bearing block (credited with no debit counterpart) [FR36].
 - Burned: `registration_price` per registration; `custodian_fee` per carried UTXO per carry-forward; discarded below-fee UTXOs.
-- Vote credit per transaction = `vs`, independent of amount and fee.
+- Vote credit per transaction = `vote_scale`, independent of amount and fee.
 
 ## 13. Genesis and trust anchor [FR54, FR69]
 
@@ -208,7 +208,7 @@ Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node
 | | | | | 32 | `max_node_count` | 1000 |
 | | | | | 33 | `signature_scheme` | 0 (`schnorr`; 1 min-sig, 2 min-pk) |
 
-Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vs ≠ 0`, `L ≤` build block capacity, `W ≤` build capacity, `2 ≤ H < W` with `H` dividing `W` [DEC-265], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
+Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vote_scale ≠ 0`, `L ≤` build block capacity, `W ≤` build capacity, `2 ≤ H < W` with `H` dividing `W` [DEC-265], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
 
 ## 15. Open specification gaps
 
@@ -221,8 +221,8 @@ Each entry is defined in the [Open Gaps Register](./moonblokz-open-gaps-register
 
 1. Every time-dependent rule (grace admission, pacing soft-fail, support eligibility) uses the node's local clock and local arrival times; no time is chain-verifiable [FR46, FR9, FR12].
 2. `consumed_votes(b)` excludes the vote credits of transactions inside `b` itself: it is `av(c)` after interest and before credits (§7, DEC-156). The credits `b` gives its creator are wiped by the reset, and those it gives anyone else count from then on.
-3. No-self-vote forbids only `vote = initializer`; a vote for any other existing id is unrestricted. Each named node gains one `vs` per block regardless of value and of how many transactions name it (DEC-176); `tx_fee_per_byte_min` defaults to 1 (DEC-181), so a node transfer pays at least 101; a coalition's fees inside its own blocks return to it.
-4. Interest adds at most `vs` per node per block; with defaults it is `⌊av/20⌋`, i.e. 5 % per block until `av ≥ 20·vs` (derived; DEC-176).
+3. No-self-vote forbids only `vote = initializer`; a vote for any other existing id is unrestricted. Each named node gains one `vote_scale` per block regardless of value and of how many transactions name it (DEC-176); `tx_fee_per_byte_min` defaults to 1 (DEC-181), so a node transfer pays at least 101; a coalition's fees inside its own blocks return to it.
+4. Interest adds at most `vote_scale` per node per block; with defaults it is `⌊av/20⌋`, i.e. 5 % per block until `av ≥ 20·vote_scale` (derived; DEC-176).
 5. Support non-conflict is scoped to `(proposer, sequence)`, so one node may support deviations by different proposers at the same sequence. `A` and the seed are evaluated per branch on the supporter's local chain.
 6. The approval threshold is `r_eff = min(r, ⌊|A'|/2⌋ + 1)`, a strict majority of the subgroup at every size, so evidence can form whenever a majority of the subgroup signs; a small voting set approves by simple majority (DEC-172). The seed depends on `p`, `x` and the money on the chain after `p − 1`; a creator moves that total only through the registrations it includes, whose price is burned, so grinding it is costly [DEC-192].
 7. `supporter_vote_sum` is a closed form of chain state, not of the signer set.
