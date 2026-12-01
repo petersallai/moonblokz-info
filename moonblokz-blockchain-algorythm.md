@@ -210,7 +210,7 @@ The header has ten fields. Signature- and key-sized fields take the build's cryp
 
 The Part V header is not merely descriptive metadata. Several fields directly support earlier algorithms:
 
-- `sequence` supports ordering, active-window tracking, and anchor checks.
+- `sequence` supports ordering, active-chain-window tracking, and anchor checks.
 - `mined_amount` and vote-consumption fields preserve value information that could otherwise be lost when historical blocks are dropped.
 - `first_voted_node` and `consumed_votes_from_first_voted_node` make approval deviations auditable.
 - `previous_hash` and `signature` preserve immutable branch linkage.
@@ -760,7 +760,7 @@ This is sufficient for anti-capture dynamics because the originally-top node car
 
 ### Objective
 
-Legitimize deviation from the default creator-selection result and make the deviation-bearing branch competitively defensible against later competing normal branches.
+Legitimize deviation from the default creator-selection result and make the deviation-bearing branch competitively defensible against later normal side branches.
 
 ### Approval flow
 
@@ -828,7 +828,7 @@ Maintain a bounded active chain length while preserving all information required
 
 ### Core rule
 
-1. Maintain an active chain window of configured length `W`; until the chain reaches length `W` the tail does not advance.
+1. Maintain an active-chain window of configured length `W`; until the chain reaches length `W` the tail does not advance.
 2. After that, every head extension that would drop a tail block carrying essential state must itself be (or carry) the preserving replay block.
 3. An inbound head extension that fails to preserve the at-risk state is invalid ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR48).
 
@@ -996,7 +996,7 @@ The stronger rule is the `snake_chain` repeat-block rule.
 
 ## Algorithm 19: Chain-Part Maintenance
 
-Branch bookkeeping is the FR19 `chain_heads` table; no separate chain-part structure exists. The article-era chain-part idea (partial chains tracked by start and end references) is superseded as follows: branch tracking is **tip-oriented** through the FR19 `chain_heads` table (every block-tree tip indexed with per-head metadata: head_block_id, head_sequence, connected flag, tail-point cache for Stored heads, connection-point cache for Connected/Active heads, and `last_request_timestamp` for Stored heads, and `branch_value` for Connected/Active heads). Branch points are not separately enumerated; they are implicit in the block-tree graph. Block-level shared-ancestry membership is captured by the per-block `head_ref_count` field (FR18 / FR19), maintained as a **branch-count / out-degree** — the number of distinct child-edges of the block that lead toward a head (ratified 2026-07-12, Story 4.4; *not* a path-count of "how many chain_heads entries' ancestry passes through the block", which would make the eviction back-walk leak shared trunk blocks — see FR19's fork-mutation and eviction rules) — this is sufficient for bounded eviction without explicit branch-point tracking. The chain_heads table is bounded by `chain_heads_max_capacity` and supports a deterministic eviction discipline (smallest non-active `head_sequence` wins; head_ref_count protects shared blocks). See FR19 and FR20 for the full normative rules.
+Branch bookkeeping is the FR19 `chain_heads` table; no separate chain-part structure exists. The article-era chain-part idea (partial chains tracked by start and end references) is superseded as follows: branch tracking is **tip-oriented** through the FR19 `chain_heads` table (every block-tree tip indexed with per-head metadata: head_block_id, head_sequence, connected flag, tail-point cache for Stored heads, connection-point cache for Connected/Active heads, and `last_request_timestamp` for Stored heads, and `branch_value` for Connected/Active heads). Common ancestors are not separately enumerated; they are implicit in the block-tree graph. Block-level shared-ancestry membership is captured by the per-block `head_ref_count` field (FR18 / FR19), maintained as a **branch-count / out-degree** — the number of distinct child-edges of the block that lead toward a head (DEC-043; *not* a path-count of "how many chain_heads entries' ancestry passes through the block", which would make the eviction back-walk leak shared trunk blocks — see FR19's branching-mutation and eviction rules) — this is sufficient for bounded eviction without explicit common-ancestor tracking. The chain_heads table is bounded by `chain_heads_max_capacity` and supports a deterministic eviction discipline (smallest non-active `head_sequence` wins; head_ref_count protects shared blocks). See FR19 and FR20 for the full normative rules.
 
 ## Algorithm 20: Storage-Pressure Branch Eviction
 
@@ -1146,7 +1146,7 @@ Source: the MVP no-wrap rule and the post-MVP deferral are normatively pinned by
 
 Resynchronization works only while disconnected nodes still share a common block with the active chain.
 
-If the active chain window moves entirely beyond the last shared block, the disconnected node cannot rejoin and a permanent fork results.
+If the active-chain window moves entirely beyond the last shared block, the disconnected node cannot rejoin and a permanent fork results.
 
 Long-disconnect detection and permanent-fork entry are **not two separate states**; they are the same event viewed from two angles. In Ready phase, any inbound block with `S_new ≥ S_head + W` triggers it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR60). The node:
 

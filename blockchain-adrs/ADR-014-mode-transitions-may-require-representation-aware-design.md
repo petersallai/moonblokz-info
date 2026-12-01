@@ -4,7 +4,7 @@
 Accepted
 
 ### Context
-MoonBlokz blockchain behavior spans two operating phases — collecting and ready — joined by a validating processing transition (per [PRD](../moonblokz-blockchain-prd.md) FR1). A key architecture question is whether these lifecycle points can share one dominant internal representation or whether some of them require distinct helper structures or transitional representations.
+MoonBlokz blockchain behavior spans two operating phases — Collecting and Ready — joined by the validating Processing phase (per [PRD](../moonblokz-blockchain-prd.md) FR1). A key architecture question is whether these lifecycle points can share one dominant internal representation or whether some of them require distinct helper structures or transitional representations.
 
 The blockchain lifecycle is not only a naming distinction. Different modes may place different demands on chain knowledge, validation maturity, branch bookkeeping, and derived-state support.
 

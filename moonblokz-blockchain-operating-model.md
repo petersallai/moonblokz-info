@@ -219,7 +219,7 @@ Durable truth is only the node id, the private key (never handed to this module)
 
 Each flow lists its trigger, its steps, and what happens on failure. Step tables cite the FR that defines the step; lifecycle transitions are §2, statuses §4, invariants §5.
 
-### 7.1 Processing Pass
+### 7.1 The FR3 Pass
 
 **Trigger:** an FR2 candidate in Collecting (T2) or a restart (7.8); never a chain switch (DEC-159). **Needs:** a loaded configuration and a chain-config block in the candidate.
 

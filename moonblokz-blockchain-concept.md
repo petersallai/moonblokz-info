@@ -175,7 +175,7 @@ Conceptually, MoonBlokz operates in **two phases** joined by a single validating
 
 This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed FR3 pass to the Collecting phase).
 
-The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters Ready directly, without collecting or processing ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
+The genesis node is the exception: `initiateGenesis` durably locks the configuration and enters Ready directly, without the Collecting or Processing phase ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR54).
 
 ## Dominant Chain Acquisition as the First Objective
 
@@ -301,7 +301,7 @@ The concept here is intentionally pre-design: it captures the operating idea and
 
 The proposed mechanism exposes one new chain-info value (configuration specification §4.6) for the custodian-fee program to read: the **count of currently-unspent UTXOs on the active chain**.
 
-This input is cheap to derive from existing data. Under the per-block available-UTXO bitfield model (ADR-016), every active-chain block already carries a bitfield whose set bits identify its still-unspent outputs. The active-chain-wide unspent UTXO count is therefore the sum of set bits across the active-window blocks — an `O(W)` popcount-based computation against state the module already maintains.
+This input is cheap to derive from existing data. Under the per-block available-UTXO bitfield model (ADR-016), every active-chain block already carries a bitfield whose set bits identify its still-unspent outputs. The active-chain-wide unspent UTXO count is therefore the sum of set bits across the active-chain-window blocks — an `O(W)` popcount-based computation against state the module already maintains.
 
 With this value available, the configuration content can specify a fee curve rather than a fixed value. The `configuration_module`’s mini-VM already evaluates bytecode that reads chain-info through `GETCHAININFO`, as a size-dependent **registration price** does with the registered-node count (chain-info 1). The custodian fee would follow the same pattern: no accessor change, the same VM semantics, the same fall-back-to-default behavior when a chain-config payload omits the parameter.
 
@@ -394,7 +394,7 @@ The conceptual claim of the series is that these are practical compromises requi
 
 ## Selective Forgetting of Non-Active Branches
 
-Bounded storage limits not only the active chain window but also how many non-active branches can be preserved in parallel.
+Bounded storage limits not only the active-chain window but also how many non-active branches can be preserved in parallel.
 
 MoonBlokz therefore forgets some branches deliberately: under capacity pressure the node evicts exactly one side branch — the one with the lowest branch value, with deterministic tie-breaks — and never active-chain blocks ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). An evicted branch is not thereby proven invalid.
 
@@ -416,7 +416,7 @@ This keeps the internal block-tree and staged-validation complexity inside the b
 
 The main conceptual limitation of `snake_chain` is that resynchronization works only while separated nodes still share some common block history with the active chain.
 
-If a node is disconnected so long that the entire active chain window moves past the last shared block, then:
+If a node is disconnected so long that the entire active-chain window moves past the last shared block, then:
 
 - the node can no longer resynchronize,
 - and the network suffers a permanent fork relative to that node’s history.
@@ -425,7 +425,7 @@ This is one of the most important conceptual boundaries in the current MoonBlokz
 
 ## Long-Disconnect Recovery (Post-MVP Concept)
 
-This section captures a concept for partial recovery from long-disconnect states, beyond what the MVP currently supports. The MVP keeps long-disconnect resynchronization out of scope: a node that detects the long-disconnect condition (an incoming block whose sequence is so far ahead that the active chain window cannot be bridged by ordinary parent recovery) today only emits a diagnostic log entry, and external operator intervention is the only recovery path. For deployments where occasional long disconnects are expected as normal operating conditions, a chain-internal recovery path would substantially reduce operator burden.
+This section captures a concept for partial recovery from long-disconnect states, beyond what the MVP currently supports. The MVP keeps long-disconnect resynchronization out of scope: a node that detects the long-disconnect condition (an incoming block whose sequence is so far ahead that the active-chain window cannot be bridged by ordinary parent recovery) today only emits a diagnostic log entry, and external operator intervention is the only recovery path. For deployments where occasional long disconnects are expected as normal operating conditions, a chain-internal recovery path would substantially reduce operator burden.
 
 The concept here is intentionally pre-design: it captures the operating idea and the questions a post-MVP requirement and architecture pass must answer. It does not change any MVP-scope requirement.
 
