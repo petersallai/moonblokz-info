@@ -53,7 +53,7 @@ This glossary disambiguates terms that span more than one subsystem or that carr
 
 ## Notation
 
-The blockchain documents share six fixed symbols, used bare and always in this meaning, and one legend of mechanism letters; both are defined in the [PRD Notation section](./moonblokz-blockchain-prd.md#notation), which wins on any divergence. Any other letter is introduced in its own sentence, and a retired word or letter is mentioned only in quotes.
+The blockchain documents share six fixed symbols, used bare and always in this meaning, and one legend of mechanism letters; both are defined in the [PRD Notation section](./moonblokz-blockchain-prd.md#notation), which wins on any divergence. Any other letter is introduced in its own sentence, and a retired word or letter appears only here and in the decision-register row that retired it (DEC-399).
 
 | Symbol | Meaning |
 |---|---|
@@ -63,16 +63,16 @@ The blockchain documents share six fixed symbols, used bare and always in this m
 | `D` | Divergence point: the first sequence at which a branch differs from the active chain; the common ancestor is `D − 1`. |
 | `a` | Candidate anchor: the sequence of a window-anchored candidate's earliest block. |
 
-Legend letters (approval `p`, `u`, `x`, `k`, `j`, `d`, `e`, `A`, `A'`, `r`, `r_eff`, `m`, `F`; twin `c`, `P`, `f`; `av(n)`; `t_exp`): see the PRD legend.
+Legend letters — generic `s`, `b`, `n`; approval `p`, `u`, `x`, `k`, `j`, `d`, `e`, `A`, `A'`, `r`, `r_eff`, `m`, `F` and the value-formula terms `B_k`, `s_j`, `cvf`, `cv(·)`, `v(·)`, `I(·)`; twin `c`, `P`, `f`; vote `av(n)`; grace `t_exp` — are defined in the PRD legend.
 
 ## Preferred terms
 
-One word per concept. A retired form appears only as a quoted mention; `terminology-check.py` (workspace root) reports any other use.
+One word per concept. A retired form appears only in this table, in an entry's former-name note, and in the decision-register row that retired it; `terminology-check.py` (workspace root) reports the forms its rules cover anywhere else.
 
 | Use | Not | Where defined |
 |---|---|---|
 | chain switch | "reorg", "reorganization", "branch switch" | BC-FR23 |
-| undo / redo (the steps of a switch) | "rollback" in that sense; "rollback" stays for the FR5 recovery and for OTA | BC-FR23, BC-FR5 |
+| undo, and redo / replay / apply (the backward and forward steps of a switch) | "rollback" in that sense; "rollback" stays for the FR5 recovery and for OTA | BC-FR23, BC-FR5 |
 | divergence point `D`; common ancestor (`D − 1`) | "fork point", "branch point" | BC-FR58 |
 | side branch; "fork" only for a permanent (network-level) fork | "competing branch"; "fork" for a branch of the block tree | BC-FR19, BC-FR60 |
 | active-chain window | "active window", "snake_chain window", "retention window" | BC-FR48 |

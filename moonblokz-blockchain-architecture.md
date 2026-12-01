@@ -293,7 +293,7 @@ impl<...> Blockchain<...> {
     /// **Corrected by Story 5.10 (2026-09-21).** This previously read "resumes
     /// the previously persisted lifecycle phase (Processing → Ready)", which
     /// contradicts PRD FR59 twice over: no lifecycle marker is persisted, and
-    /// the module "enters collecting state unconditionally". It also said the
+    /// the module enters the Collecting phase unconditionally. It also said the
     /// node reads `node_zero_pk` from storage — decision row 1 below rules the
     /// trust anchor a construction parameter in every init path precisely so a
     /// corrupted store cannot supply a false one.
@@ -438,8 +438,8 @@ impl<const MAX_NODES: usize> VoteEngine<MAX_NODES> {
     pub fn init(slot: &mut MaybeUninit<Self>) -> &mut Self;              // in place, unparameterized
     pub fn reset(&mut self, vote_scale: NonZeroU16, vote_interest: u8);  // parameterize + clear
     // FR37 forward / FR23 backward; `credit_excluded` = the FR72 credit drop,
-    // `liveness` = the creator of `s − H` (DEC-178), `exit` = block `s − L`
-    // when an evidence block's hold ends with this block (DEC-346).
+    // `liveness` = the creator of `s − H` (DEC-178), `exit` = block `s − min(H, 255)`
+    // when an approval evidence block's hold ends with this block (DEC-346).
     pub fn apply_block(&mut self, block: BlockView<'_>, credit_excluded: impl Fn(u32) -> bool,
                        liveness: Option<u32>, exit: Option<BlockView<'_>>) -> Result<(), VoteEngineError>;
     pub fn undo_block(&mut self, block: BlockView<'_>, credit_excluded: impl Fn(u32) -> bool,
@@ -997,7 +997,7 @@ pub trait ChainConfigTrait {
     // stays in the blockchain; the state lives here). `payload` is the whole
     // chain-config block payload — content region plus FR7 content signature —
     // so the module derives the content boundary from the same envelope walk
-    // the blockchain's Tier-1 check used.
+    // the blockchain's Tier 1 check used.
     fn load_tentative(&mut self, payload: &[u8]) -> Result<(), ChainConfigError>;
     fn load_durable(&mut self, payload: &[u8]) -> Result<(), ChainConfigError>;
     fn promote_durable(&mut self) -> Result<(), ChainConfigError>;   // set-once

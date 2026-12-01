@@ -65,7 +65,7 @@ m     = min( 2 · r_eff − 1 ,  |A'| )
 
 #### Encodings
 
-`H` is SHA-256. Integers inside a preimage are little-endian, ASCII tags carry no terminator, and `SHA-256(…) mod 2³²` reads the digest as a big-endian unsigned integer, so it is the digest's last 4 bytes, big-endian — the knowledge base's single rule for a digest as a number (Project Lead, 2026-11-11; DEC-218):
+SHA-256 is the hash. Integers inside a preimage are little-endian, ASCII tags carry no terminator, and `SHA-256(…) mod 2³²` reads the digest as a big-endian unsigned integer, so it is the digest's last 4 bytes, big-endian — the knowledge base's single rule for a digest as a number (Project Lead, 2026-11-11; DEC-218):
 
 | Preimage | Layout | Bytes |
 |---|---|---|
