@@ -386,7 +386,7 @@ Resolved ([Configuration Module Specification](./moonblokz-configuration-specifi
 
 ### Keep current-state derivation explicit
 
-Because history disappears, the code should make it clear where current balances, accumulated vote, chain config, and live UTXOs come from.
+Because history disappears, the code should make it clear where current balances, accumulated vote, chain configuration, and live UTXOs come from.
 
 ### Preserve canonical bytes or canonical reconstruction
 
