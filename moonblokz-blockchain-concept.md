@@ -170,7 +170,7 @@ The combined model implies a practical lifecycle rather than one uniform runtime
 Conceptually, MoonBlokz operates in **two phases** joined by a single validating **processing transition**:
 
 - **collecting phase** — the node gathers blocks and looks for a dominant chain candidate,
-- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the `snake_chain` window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the collecting phase to keep looking,
+- **processing transition** — once a candidate segment satisfies an FR2 stopping condition (a connected segment reaching genesis, or one at least as long as the active-chain window, in either case containing a chain-config block), the node reconstructs and validates the state that chain implies; this is a transient pass rather than a resting phase, and it has two outcomes: if every validation passes the node advances to the ready phase, and if a contradiction surfaces the candidate is rejected and the node falls back to the collecting phase to keep looking,
 - **ready phase** — the node tracks an active chain, validates new arrivals, and maintains bounded retention.
 
 This lifecycle matters because MoonBlokz does not start from immediate full confidence. It must first discover, then reconstruct-and-validate, and only after that operate continuously. The companion algorithm document describes the transitions and operational consequences in more detail; the authoritative lifecycle contract is the [Blockchain PRD](./moonblokz-blockchain-prd.md) FR1–FR5 (the processing transition, its non-resumability, and the FR5 atomic recovery that returns a failed processing pass to the collecting phase).
@@ -241,7 +241,7 @@ Part III focused on recovering enough of the same block-tree. Part IV added the 
 
 Under `snake_chain`, consistency means more than sharing branch structure. It also means:
 
-- every registered node still has at least one seed source — a balance-block entry or its registration — inside the active window ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
+- every registered node still has at least one seed source — a balance-block entry or its registration — inside the active-chain window ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
 - the active chain still contains the chain configuration (FR49),
 - and every still-unspent UTXO of a dropping block is carried forward by the head extension that drops it, reduced by the custodian fee or discarded below it (FR51).
 
@@ -272,7 +272,7 @@ Part V adds a major conceptual principle: MoonBlokz avoids timestamp-based ident
 Instead:
 
 - block order is represented by chain sequence,
-- balance-style transactions are identified by their content without fee, vote and signature — including `anchor_sequence` and comment — and accepted only while `anchor_sequence` lies within the active window; registrations are unique by `new_public_key` and carry an anchor too, complex transactions without a UTXO input by their ordered balance inputs, and complex transactions with one by their exact bytes, since spending a UTXO already allows only one inclusion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR14; DEC-354, DEC-356),
+- balance-style transactions are identified by their content without fee, vote and signature — including `anchor_sequence` and comment — and accepted only while `anchor_sequence` lies within the active-chain window; registrations are unique by `new_public_key` and carry an anchor too, complex transactions without a UTXO input by their ordered balance inputs, and complex transactions with one by their exact bytes, since spending a UTXO already allows only one inclusion ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR14; DEC-354, DEC-356),
 - and UTXO spending uses one-time consumption semantics rather than global-time ordering.
 
 Conceptually, this reflects the same anti-centralization choice seen elsewhere in the series: MoonBlokz avoids relying on globally synchronized clocks because that would introduce external infrastructure dependency and security risk.

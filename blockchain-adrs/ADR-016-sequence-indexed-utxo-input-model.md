@@ -6,7 +6,7 @@ Accepted
 ### Context
 Part V originally described UTXO inputs as hash references (`tr_hash`, `output_index`) on the grounds that hash references survive branch changes more gracefully. That choice required either an in-memory live UTXO set keyed by transaction hash or a hash-indexed storage lookup structure. Both options conflict with the constrained embedded target (RP2040-class memory and flash): a live UTXO set would grow with usage and must be maintained continuously, and a hash-indexed auxiliary structure duplicates information already available through the sequence-indexed block storage.
 
-The `snake_chain` window bounds the region where UTXOs can be referenced in the first place. Within that window, block sequence numbers are unique and already serve as the primary storage index. Using the sequence as the UTXO reference collapses the input lookup to a direct sequence-indexed block read plus one output-position access.
+The active-chain window bounds the region where UTXOs can be referenced in the first place. Within that window, block sequence numbers are unique and already serve as the primary storage index. Using the sequence as the UTXO reference collapses the input lookup to a direct sequence-indexed block read plus one output-position access.
 
 Spent-state tracking, which is the other half of the UTXO model, can then be represented as a per-block bitfield — one bit per output in that block — co-located with the block in storage. This removes the need for any live UTXO set as a continuously maintained projection.
 
@@ -44,7 +44,7 @@ The available-UTXO bitfield is a **derived projection** of the current active ch
 - Chain-switch reconciliation must explicitly recompute the available-UTXO bitfields of blocks inside the rollback scope; this is a bounded, deterministic operation but must be an explicit step of the workflow.
 - Signatures over UTXO input references now commit to a sequence rather than to a content-addressable hash. Transactions that reference a sequence whose content changes across a chain switch become invalid — this is the correct behavior (the referenced UTXO is no longer available), but implementers must understand the implication.
 - Long-disconnect forks (per blockchain module PRD FR64) cause the sequence namespace to diverge between the two evolving chains; cross-fork UTXO reference is undefined. MVP does not attempt reconciliation, so this is acceptable.
-- Carry-forward across the `snake_chain` window boundary produces a new `(sequence, output_index)` pair for the carried-forward UTXO; pre-carry-forward references do not continue to resolve. This matches the previous hash-based behavior, where carry-forward produced a new transaction hash.
+- Carry-forward across the active-chain window boundary produces a new `(sequence, output_index)` pair for the carried-forward UTXO; pre-carry-forward references do not continue to resolve. This matches the previous hash-based behavior, where carry-forward produced a new transaction hash.
 
 ### Follow-up implications
 This decision implies that later design work and dependent artifacts must define or update:
