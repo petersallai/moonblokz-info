@@ -4,7 +4,7 @@
 
 This document is the **authoritative source** for the architecture of the `moonblokz-storage` library and its companion `moonblokz-chain-types` crate.
 
-When other storage knowledge-base files (concept, algorithm, implementation) describe crate boundaries, public API surfaces, backend isolation rules, feature gating, naming conventions, project structure, or block/storage data-structure contracts, the canonical wording lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the user.
+When other storage knowledge-base files (concept, algorithm, implementation) describe crate boundaries, public API surfaces, backend isolation rules, feature gating, naming conventions, project structure, or block/storage data-structure contracts, the canonical wording lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the Project Lead.
 
 The behavioral requirements (FR1–FR53, NFR1–NFR20) remain anchored in [`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md); this architecture document specifies how those requirements are realized in code shape.
 
@@ -319,7 +319,7 @@ cargo new --lib moonblokz-chain-types
 **Anti-Patterns:**
 - Shared “common backend implementation” module used by multiple backend features.
 - Returning partially valid data with warnings instead of explicit typed errors.
-- Mixing chain-policy behavior (pruning/retention decisions) into storage implementation.
+- Mixing chain-policy behavior (eviction/retention decisions) into storage implementation.
 - Divergent backend behavior for the same API contract call.
 
 ## Project Structure & Boundaries

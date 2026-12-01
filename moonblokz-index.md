@@ -246,7 +246,7 @@ This document explains:
 - how creator selection now consumes radio-derived scoring input at the blockchain boundary,
 - how grace periods and approval fallback work,
 - how `snake_chain` preserves balances, configuration, and live UTXOs,
-- how branch pruning, block status progression, active-chain switching, and active-chain-centered local queries affect the algorithm,
+- how side-branch eviction, block status progression, active-chain switching, and active-chain-centered local queries affect the algorithm,
 - what the main block, transaction, balance, and payload structures are,
 - how uniqueness, serialization, and fragmentation boundaries affect algorithmic behavior,
 - and what efficiency and failure conditions shape the algorithm.
@@ -264,7 +264,7 @@ This document explains:
 - how bounded storage changes blockchain engineering responsibilities,
 - how restart, persistence, and reconciliation should be anchored in a compact authoritative base,
 - how canonical binary representation, serialization, and radio packetization affect design,
-- how Processing-phase restart policy, pruning cost, mempool behavior, and branch-switch recomputation affect engineering design,
+- how Processing-phase restart policy, retention cost, mempool behavior, and branch-switch recomputation affect engineering design,
 - which values should remain configurable,
 - and which article-era gaps are now settled, with pointers to the requirement, architecture, or configuration source that settles each.
 

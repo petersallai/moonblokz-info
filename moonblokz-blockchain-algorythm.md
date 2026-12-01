@@ -33,7 +33,7 @@ This file captures the algorithmic structure explicitly described or directly im
 - node registration and bootstrap rules,
 - lifecycle transitions between Collecting, reconstruction, and Ready operation,
 - startup dominant-chain acquisition,
-- storage-pressure branch pruning,
+- storage-pressure side-branch eviction,
 - block status progression,
 - active-chain switching and recomputation obligations,
 - block, transaction, balance, and payload structures,
@@ -121,7 +121,7 @@ Typical responsibilities include:
 - tracking side branches,
 - maintaining block status information,
 - recalculating active state on active-chain switches,
-- pruning excess retained history within configured limits.
+- dropping retained history beyond the configured limits.
 
 **Forward extension of the active head** (FR9, FR16, FR48). A block whose parent is the active head is judged before it is stored: the FR48 window gate when the extension would take the chain past `W`, then the per-block step against the derived state. A valid block is stored, goes Stored → Active directly, becomes the head, and advances the tail when the gate says so. An invalid one is not stored (Invalid-evidence). A local failure, such as a storage read error, stores it as Stored for a later retry. After every Ready admission the node then extends over the already-stored children of the head — orphans whose parent was just promoted, and retries — choosing among siblings by the FR21 rank at the child level — the child's value, then the larger block, then the lowest hash (Story 6.1, without the creator criterion since Story 6.2; the lowest hash alone before 6.1); a failing child is deleted with its descendants, and the node stays Ready.
 
@@ -211,7 +211,7 @@ The header has ten fields. Signature- and key-sized fields take the build's cryp
 The Part V header is not merely descriptive metadata. Several fields directly support earlier algorithms:
 
 - `sequence` supports ordering, active-window tracking, and anchor checks.
-- `mined_amount` and vote-consumption fields preserve value information that could otherwise be lost when historical blocks are pruned.
+- `mined_amount` and vote-consumption fields preserve value information that could otherwise be lost when historical blocks are dropped.
 - `first_voted_node` and `consumed_votes_from_first_voted_node` make approval deviations auditable.
 - `previous_hash` and `signature` preserve immutable branch linkage.
 
@@ -355,7 +355,7 @@ Registration adds a new node identifier and public key to the network.
    Identifier of the newly registered node. Part V says it is generated when the transaction is added to a block as `max node_id + 1`. The article also notes that this value is derivable from the active chain and is stored mainly so that key-to-node binding appears explicitly in one block. Genesis exception: the registration in block `#0` carries `new_node_id == 0`, replacing the `max + 1` rule for that single registration; the post-genesis `max_known_node_id` watermark equals `0`, and the `max + 1` rule resumes from block `#2` onward (so the first post-genesis registration carries `new_node_id == 1`). See Algorithm 17 for the broader genesis bootstrap handling.
 
 4. **`registration_price: u64`**  
-   Configurable registration cost. Stored even though it is derivable from chain rules, because it simplifies later balance calculations when earlier history may have been pruned.
+   Configurable registration cost. Stored even though it is derivable from chain rules, because it simplifies later balance calculations when earlier history may have been dropped.
 
 5. **`fee: u64`**  
    Regular transaction fee.
@@ -509,7 +509,7 @@ Part V highlights that `max_node_id` helps nodes verify completeness, especially
 
 ### Relationship to `snake_chain`
 
-Balance payloads are the compact state checkpoints that let node-balance history survive pruning. Their structure is intentionally small so many node states can be packed efficiently into a block.
+Balance payloads are the compact state checkpoints that let node-balance history survive the tail drop. Their structure is intentionally small so many node states can be packed efficiently into a block.
 
 ## 8. Chain Configuration Payload
 
@@ -1156,7 +1156,7 @@ Long-disconnect detection and permanent-fork entry are **not two separate states
 
 Because the local node keeps operating and producing blocks against its own active chain while the rest of the network does the same against theirs, the two chains evolve independently from that moment onward. The detection rule describes the observable trigger; the permanent fork describes the structural outcome. No further automatic reconciliation is possible from chain state alone, and the current model does not define a recovery path beyond external operator action; the post-MVP concept is tracked as [OG-006](./moonblokz-open-gaps-register.md).
 
-### Verification-horizon tradeoff under pruning
+### Verification-horizon tradeoff under the tail drop
 
 If a branch remains only partially covered by still-retained history, the node may be able to classify it as stored or connected without being able to fully verify every rule immediately.
 
@@ -1165,7 +1165,7 @@ That means MoonBlokz may face a tradeoff between:
 - retaining more history so later active-chain switches can be validated cheaply,
 - or retaining less history and accepting that some active-chain switches may require broader recomputation or full revalidation.
 
-This tradeoff is algorithmically important because it affects how aggressively the implementation can prune while still keeping future branch changes manageable.
+This tradeoff is algorithmically important because it affects how aggressively the implementation can drop history while still keeping future branch changes manageable.
 
 The MoonBlokz blockchain module pins this tradeoff with an explicit verification-horizon parameter `H` of additional retained prior active-chain blocks beyond the active-chain window of length `W`, with the constraints `1 ≤ H < W` and `H ≥ 3` dividing `W` (the FR48 clean slots, DEC-265) and a default of 50. `H` is chain configuration, identical on every node, because it also bounds which chain switches a node accepts: only branches diverging within `H` blocks of the node's own head, always validated in place, so no switch needs a full recomputation. A larger `H` admits deeper chain switches at the cost of storage. Source: the parameter and its bounds are normatively defined by [Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 and the [Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1 (DEC-159, DEC-160); the original Part III–V articles describe the tradeoff but do not pin a default.
 

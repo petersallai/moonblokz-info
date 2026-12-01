@@ -4,7 +4,7 @@
 
 This document is the **authoritative source** for the architecture of the `moonblokz-blockchain` crate and its sibling sub-crates (`moonblokz-mempool`, `moonblokz-vote`, `moonblokz-node-runtime`, and the future `moonblokz-configuration`).
 
-When other knowledge-base files (concept, algorithm, implementation, ADR) describe data structures, module boundaries, public API surfaces, RAM/stack budgets, the const-generic catalog, or the crate-split layout, the canonical wording lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the user.
+When other knowledge-base files (concept, algorithm, implementation, ADR) describe data structures, module boundaries, public API surfaces, RAM/stack budgets, the const-generic catalog, or the crate-split layout, the canonical wording lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the Project Lead.
 
 The behavioral requirements (FR1–FR72) remain anchored in [`moonblokz-blockchain-prd.md`](./moonblokz-blockchain-prd.md); this architecture document specifies how those requirements are realized in code shape.
 
@@ -606,7 +606,7 @@ The full per-module breakdown (processes / data structures / relationships / API
 | `branch_value.rs` | FR21 | (stateless: the per-block value, the FR21 rank — value, tip size, tip hash — and operational admissibility; the values live in `Blockchain.active_branch_value` and the side heads' `ChainHeadEntry.branch_value`, DEC-144, DEC-154, DEC-155) |
 | `intake.rs` | FR10/FR14/FR16 | (stateless dispatcher; FR26 support intake is `receive_support` in `api/support.rs` over `approval.rs`, Story 6.5) |
 | `staged_validation.rs` | FR9 | (stateless tier 1/2/3 checks) |
-| `reconciliation.rs` | FR23, FR58 | (stateless: the switch admission rule — FR58's bound and the DEC-204 evaluability condition, against the tail and the horizon root (Story 6.14; no completeness horizon, DEC-211); the walk itself is `Blockchain` methods in `api/switch.rs` (Story 6.18; private, or `pub(super)` where another `api` file or the `api` tests call them), because the state it rewrites is private to `api` — `switch_toward`, `undo_active_head` / `undo_committed_block`, the replay through the shared step against a virtual tail, `commit_switch`, `restore_original`; DEC-171) |
+| `reconciliation.rs` | FR23, FR58 | (stateless: the switch admission rule — FR58's bound and the DEC-204 evaluability condition, against the tail and the horizon root (Story 6.14; DEC-211); the walk itself is `Blockchain` methods in `api/switch.rs` (Story 6.18; private, or `pub(super)` where another `api` file or the `api` tests call them), because the state it rewrites is private to `api` — `switch_toward`, `undo_active_head` / `undo_committed_block`, the replay through the shared step against a virtual tail, `commit_switch`, `restore_original`; DEC-171) |
 | `node_info.rs` | FR6, FR50, FR67/FR69 | 4 parallel arrays SoA (~44 / ~108 / ~60 KB: Schnorr / `bls-min-sig` / `bls-min-pk`) |
 | `available_utxo.rs` | ADR-016, FR3, FR51 | (operates on `BlockEntry.available_utxo` co-located) |
 | `creator.rs` | FR44/FR45/FR47 | (stateless; uses `bc.crypto.sign`) |

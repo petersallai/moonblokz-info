@@ -239,7 +239,7 @@ If the node retains a larger verification horizon, such as roughly an extra chai
 [Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 settles it: the chain configures a verification horizon `H` (`verification_horizon`, `1 ≤ H < W`, `H ≥ 3` dividing `W`, default 50, identical on every node) retained beyond the window, and a node switches only to a branch that diverges within `H` blocks of its own head, always in place via FR23; Ready phase has no full FR3 reconstruction (DEC-159, DEC-160). The choice of `H` affects:
 
 - storage sizing,
-- pruning policy,
+- retention policy,
 - validation latency after branch changes,
 - how deep a chain switch the chain accepts, and so how long both sides of a partition may advance before they can no longer be reconciled.
 
@@ -380,9 +380,9 @@ Resolved ([Configuration Module Specification](./moonblokz-configuration-specifi
 
 ## Practical Engineering Cautions
 
-### Do not hide pruning behind generic storage GC
+### Do not hide the tail drop behind generic storage GC
 
-`snake_chain` pruning changes blockchain semantics. It is not merely a space-saving garbage-collection concern.
+The `snake_chain` tail drop changes blockchain semantics. It is not merely a space-saving garbage-collection concern.
 
 ### Keep current-state derivation explicit
 
@@ -416,7 +416,7 @@ This part of the design will be hard to debug without good telemetry around:
 From a delivery perspective, this document helps prevent several common failures:
 
 - implementing Part III consensus as if unlimited history were available,
-- implementing pruning as if it had no consensus consequences,
+- implementing the tail drop as if it had no consensus consequences,
 - or treating binary layout and packetization as late-stage integration details.
 
 The safe interpretation is:

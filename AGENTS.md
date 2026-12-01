@@ -28,7 +28,7 @@ Do not add low-information meta sections such as `Technical Writer View`, “how
 
 ## Modification Rules
 
-If any inconsistency, illogical addition, or non-implementable solution is identified during any modification, the issue must be flagged immediately and clarified with the user. The problem must be identified explicitly, and the resolution decision must be left to the user.
+If any inconsistency, illogical addition, or non-implementable solution is identified during any modification, the issue must be flagged immediately and clarified with the Project Lead. The problem must be identified explicitly, and the resolution decision must be left to the Project Lead.
 
 ## Proactive Conformance Cleanup
 
