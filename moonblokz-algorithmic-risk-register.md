@@ -125,7 +125,7 @@ Time no longer limits the attack at realistic `r`. Support collection takes minu
 
 The Project Lead stated that the default must follow:
 
-- **Schnorr:** the approval evidence block capacity: 32 B of aggregate per supporter plus one bitmap bit (DEC-195), at most about 57 supporters in a 2 015 B block, so the aggregation cap of 50 binds first (at 50, 28 late entries still fit).
+- **Schnorr:** the approval evidence block capacity: 32 B of aggregate per supporter plus one bitmap bit (DEC-195), at most about 57 supporters in a 2 015 B block, so the aggregation cap of 50 binds first (at `required_support` 50, 28 late entries still fit).
 - **BLS:** security and practicality, because its approval evidence capacity is not binding: the aggregate is constant, and only the `m u8` field bounds the subgroup (`r ≤ 128`).
 
 *(Figures restated on 2026-11-17 for the bitmap layout, DEC-195 / DEC-241 / DEC-242; the statement was made with the earlier signer-id layout's figures, about 36 B per supporter and about 450 for BLS.)*
