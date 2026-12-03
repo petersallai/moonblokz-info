@@ -63,7 +63,7 @@ A creator signs two blocks at the same sequence, one paying a merchant and one s
 
 ### AR-003 — Vote concentration by a colluding pair
 
-The creator alone selects the transactions, and therefore the vote credits, of its block. Each transaction credits `vote_scale` independently of amount and fee (`tx_fee_per_byte_min` was 0 before DEC-181), and fees from the creator's own transactions return to it. A 2016 B block holds about 18 node transfers. Interest adds only `⌊av/200⌋` per block and nothing to a node at `av = 0` (every creator after its block), so it does not offset 18 concentrated credits.
+The creator alone selects the transactions, and therefore the vote credits, of its block. Each transaction credits `vote_scale` independently of amount and fee (`tx_fee_per_byte_min` was 0 before DEC-181), and fees from the creator's own transactions return to it. A 2015 B block holds about 18 node transfers. Interest adds only `⌊av/200⌋` per block and nothing to a node at `av = 0` (every creator after its block), so it does not offset 18 concentrated credits.
 
 | Active nodes | Honest tx/block | Pair's share of blocks (fair: `2/(N+2)`) |
 |---|---|---|
@@ -125,7 +125,7 @@ Time no longer limits the attack at realistic `r`. Support collection takes minu
 
 The Project Lead stated that the default must follow:
 
-- **Schnorr:** the approval evidence block capacity: 32 B of aggregate per supporter plus one bitmap bit (DEC-195), at most about 57 supporters in a 2 016 B block, so the aggregation cap of 50 binds first (at 50, 29 late entries still fit).
+- **Schnorr:** the approval evidence block capacity: 32 B of aggregate per supporter plus one bitmap bit (DEC-195), at most about 57 supporters in a 2 015 B block, so the aggregation cap of 50 binds first (at `required_support` 50, 28 late entries still fit).
 - **BLS:** security and practicality, because its approval evidence capacity is not binding: the aggregate is constant, and only the `m u8` field bounds the subgroup (`r ≤ 128`).
 
 *(Figures restated on 2026-11-17 for the bitmap layout, DEC-195 / DEC-241 / DEC-242; the statement was made with the earlier signer-id layout's figures, about 36 B per supporter and about 450 for BLS.)*

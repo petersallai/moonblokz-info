@@ -14,7 +14,7 @@ It complements the conceptual and algorithm storage documents by identifying:
 - how the canonical block and hash crate constrains storage engineering,
 - and which implementation boundaries remain explicitly open.
 
-- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR53 / NFR1–NFR20 catalog that defines what the storage crate must do.
+- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR54 / NFR1–NFR20 catalog that defines what the storage crate must do.
 - Use [moonblokz-storage-architecture.md](./moonblokz-storage-architecture.md) for the authoritative crate-split, backend feature model, naming and structure patterns, and data-structure contracts.
 - Use [moonblokz-storage-concept.md](./moonblokz-storage-concept.md) for the strategic role and current conceptual trade-offs of MoonBlokz storage.
 - Use [moonblokz-storage-algorythm.md](./moonblokz-storage-algorythm.md) for the formal public API, control-plane record model, slot/page mapping rules, chain-types-derived geometry, and error semantics.
@@ -92,7 +92,7 @@ The crate currently defaults to:
 
 - `backend-memory`
 - `schnorr` (built in Story 6.16; until then `schnorr-crypto-bigint`)
-- `block-size-2016`
+- `block-size-2015` (named `block-size-2016` until Story 12.4, DEC-425)
 
 The scheme feature (`schnorr`, `bls-min-sig` or `bls-min-pk`, DEC-246) is a pure forward to chain-types and the crypto crate; no storage source gates on it.
 
@@ -130,8 +130,8 @@ The current storage geometry is downstream of the canonical block and hash const
 
 Engineering consequence:
 
-- memory-backend slot size is defined by the canonical maximum block size,
-- RP2040 slot payload size and total slot size are defined by the canonical block-size and hash-size contracts,
+- memory-backend slot size is the canonical maximum block size plus the one-byte flag,
+- RP2040 slot payload size and total slot size are defined by the canonical block-size and hash-size contracts plus the one-byte flag (2048 B on the reference tier),
 - and RP2040 page packing therefore depends directly on upstream chain-types constants.
 
 The exact constants and derived geometry belong primarily in [moonblokz-storage-algorythm.md](./moonblokz-storage-algorythm.md).
@@ -160,7 +160,7 @@ The exact parser constraints belong primarily in [moonblokz-storage-algorythm.md
 
 `moonblokz-chain-types` exposes `Block::hash()` / `BlockView::hash()` as the normal canonical block-identity hashing pattern.
 
-The RP2040 backend uses the same SHA-256 helper behind that typed API, but applies `calculate_hash` directly to the fixed `MAX_BLOCK_SIZE` slot block area (2016 B on the reference tier) for storage-integrity metadata.
+The RP2040 backend uses the same SHA-256 helper behind that typed API, but applies `calculate_hash` directly to the fixed `MAX_BLOCK_SIZE` slot block area and the slot's flag byte (2015 + 1 B on the reference tier, DEC-427) for storage-integrity metadata.
 
 Engineering consequence:
 
@@ -230,7 +230,7 @@ Engineering consequence:
 
 ## Fixed-slot parsing is currently accepted by chain-types
 
-The memory backend reads blocks by passing the entire fixed slot buffer into `Block::from_bytes()`.
+The memory backend reads blocks by passing the slot's entire fixed `MAX_BLOCK_SIZE` block area into the canonical framing check (`BlockView::from_bytes()`).
 
 Engineering consequence:
 
@@ -281,11 +281,11 @@ Engineering consequence:
 
 ## RP2040 hash range is fixed-size, not logical-length
 
-The current backend computes the stored hash over the full fixed-size block region, not just the logical `serialized_bytes()` prefix.
+The current backend computes the stored hash over the full fixed-size block region and the flag byte, not just the logical `serialized_bytes()` prefix.
 
 Engineering consequence:
 
-- the stored integrity hash covers the padded slot representation,
+- the stored integrity hash covers the padded slot representation and its flag, so a corrupted flag fails the slot as `IntegrityFailure` rather than reading as set,
 - and this should remain explicit in any future optimization or migration work.
 
 ## Empty-flash semantics are represented as `0xFF`

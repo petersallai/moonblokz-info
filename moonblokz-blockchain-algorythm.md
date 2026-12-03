@@ -169,7 +169,7 @@ The fundamental data structure is the block. Every block has two parts:
 
 ### Block header fields
 
-The header has ten fields. Signature- and key-sized fields take the build's crypto sizes, and every layout after them is derived from those (DEC-251; built in Story 6.17). Sizes below are given as Schnorr / `bls-min-sig` / `bls-min-pk`: `SIGNATURE_SIZE` 64 / 48 / 96 B, `PUBLIC_KEY_SIZE` 32 / 96 / 48 B; the header is `58 + SIGNATURE_SIZE` = 122 / 106 / 154 B, leaving a `MAX_PAYLOAD_SIZE` of 1 894 / 1 910 / 1 862 B on the 2016 B tier.
+The header has ten fields. Signature- and key-sized fields take the build's crypto sizes, and every layout after them is derived from those (DEC-251; built in Story 6.17). Sizes below are given as Schnorr / `bls-min-sig` / `bls-min-pk`: `SIGNATURE_SIZE` 64 / 48 / 96 B, `PUBLIC_KEY_SIZE` 32 / 96 / 48 B; the header is `58 + SIGNATURE_SIZE` = 122 / 106 / 154 B, leaving a `MAX_PAYLOAD_SIZE` of 1 893 / 1 909 / 1 861 B on the 2015 B tier (DEC-419; built in Story 12.4).
 
 1. **`version: u8`**  
    Protocol version number. Part V states the current fixed value is `1`, but the field exists for forward compatibility.
@@ -217,7 +217,7 @@ The Part V header is not merely descriptive metadata. Several fields directly su
 
 ### Block size bound
 
-The total block size is bounded by the chain-config `block_size_limit` (ID 3, `u32`). A build accepts only a chain whose `block_size_limit` fits its own block capacity `MAX_BLOCK_SIZE`, the size tier the build selects (2016 B on the reference LoRa build; DEC-220, DEC-227); a block above that capacity is refused locally and is never exact evidence of invalidity (DEC-225). This cap is algorithmically important because it constrains:
+The total block size is bounded by the chain-config `block_size_limit` (ID 3, `u32`). A build accepts only a chain whose `block_size_limit` fits its own block capacity `MAX_BLOCK_SIZE`, the size tier the build selects (2015 B on the reference LoRa build; DEC-220, DEC-227, DEC-419); a block above that capacity is refused locally and is never exact evidence of invalidity (DEC-225). This cap is algorithmically important because it constrains:
 
 - how many transactions fit in a block,
 - how many balances can be replayed at once,
