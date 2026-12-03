@@ -25,7 +25,7 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 
 ## 2. Data model (binary, little-endian)
 
-**Block** `b = (header, payload)`, `|b| ≤ block_size_limit ≤ MAX_BLOCK_SIZE`, the build's block capacity (2016 B on the reference tier) [DEC-220, DEC-227].
+**Block** `b = (header, payload)`, `|b| ≤ block_size_limit ≤ MAX_BLOCK_SIZE`, the build's block capacity (2015 B on the reference tier) [DEC-220, DEC-227, DEC-419].
 Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | payload_type u8 | consumed_votes u32 | first_voted_node u32 | consumed_votes_from_first_voted_node u32 | previous_hash [32] | signature`; `58 + |sig|` = 122 / 106 / 154 B (Schnorr / min-sig / min-pk) [DEC-251].
 - `hash(b) = SHA-256(bytes(b))`, signature bytes included.
 - `signature = Sig_{sk(creator)}(header before the signature field ‖ SHA-256(payload))`, 90 bytes under every scheme [FR70].
@@ -195,7 +195,7 @@ Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node
 |---:|---|---|---|---:|---|---|
 | 1 | `inter_block_interval_ms` | 900 000 | | 20 | `block_fill_threshold_percent` (θ) | 80 |
 | 2 | `grace_period_window_ms` | 240 000 | | 21 | `active_chain_length` (W) | 500 |
-| 3 | `block_size_limit` | 2016 | | 22 | `mempool_replenishment_interval_ms` | 500 000 |
+| 3 | `block_size_limit` | 2015 | | 22 | `mempool_replenishment_interval_ms` | 500 000 |
 | 4 | `max_block_utxo_output` | 32 | | 23 | `custodian_fee` (c) | 1 |
 | 5 | `mining_reward` | 0 | | 24 | `registration_price` | 100 |
 | 6 | `vote_scale` | 1000 | | 25 | `tx_fee_per_byte_min` | 1 |

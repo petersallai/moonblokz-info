@@ -10,7 +10,7 @@ It is a consolidation and navigation layer, not an authoritative source. Each en
 
 This register currently consolidates gaps already documented in:
 
-- [`moonblokz-system-constraints.md`](./moonblokz-system-constraints.md) — numeric, capacity, airtime, flash, and storage-geometry gaps.
+- [`moonblokz-system-constraints.md`](./moonblokz-system-constraints.md) — numeric, capacity, airtime, and flash gaps.
 - [`moonblokz-telemetry-implementation.md`](./moonblokz-telemetry-implementation.md) — telemetry deployment-model drift, docs-vs-code drift, and implementation sharp edges.
 - [`blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md`](./blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md) — accepted bounded-UTXO preservation strategy and explicit no-saturation-handling stance.
 - [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — post-MVP dynamic custodian-fee, long-disconnect recovery, and concurrent-ingestion Processing-phase concepts.
@@ -22,7 +22,6 @@ This register currently consolidates gaps already documented in:
 |---|---|---|---|---|---|
 | OG-001 | Radio / deployment capacity | Gap | No regional LoRa duty-cycle limit is documented in the knowledge base. | Real-deployment airtime and capacity planning cannot be grounded in KB values. | [`moonblokz-system-constraints.md` §5/§7](./moonblokz-system-constraints.md#7-known-discrepancies--gaps) |
 | OG-002 | Storage / flash durability | Gap | Flash wear-lifetime is not quantified. | Long-term durability budgeting remains undefined. | [`moonblokz-system-constraints.md` §4/§7](./moonblokz-system-constraints.md#7-known-discrepancies--gaps) |
-| OG-003 | Storage geometry | Verify | A general slot-count formula divides by `MAX_BLOCK_SIZE` (2016), while the RP2040 placement contract uses `SLOT_SIZE_BYTES` (2048, including the per-slot hash). | General capacity estimates may slightly over-count slots unless the intended divisor is confirmed. | [`moonblokz-system-constraints.md` §7 G3](./moonblokz-system-constraints.md#7-known-discrepancies--gaps) |
 | OG-004 | Telemetry / operations | Drift / sharp edges | Probe, HUB, Collector, CLI, and Update Server docs and deployment assumptions partially diverge from reviewed code. | Interoperability, operator expectations, update activation, command behavior, and log-collection reliability can be misunderstood if docs are treated as current without checking code-grounded notes. | [`moonblokz-telemetry-implementation.md` §Current Deployment-Model and Documentation Drift](./moonblokz-telemetry-implementation.md#current-deployment-model-and-documentation-drift), [`§Current Code-Grounded Inconsistencies and Sharp Edges`](./moonblokz-telemetry-implementation.md#current-code-grounded-inconsistencies-and-sharp-edges) |
 | OG-005 | Blockchain / bounded UTXO retention | Accepted MVP limitation + post-MVP concept | The MVP uses a fixed chain-config-derived custodian fee and explicitly performs no special UTXO-saturation detection, status reporting, structured logging, mempool backpressure, or replay deferral. A dynamic saturation-aware custodian fee is only a post-MVP concept. | Under high live-UTXO accumulation, replay obligations can consume block capacity and ordinary mempool transactions may wait until fixed-fee erosion self-clears capacity. | [`ADR-013`](./blockchain-adrs/ADR-013-bounded-utxo-retention-requires-an-explicit-preservation-strategy.md#no-explicit-utxo-saturation-handling), [`moonblokz-blockchain-concept.md` §Dynamic Custodian Fee](./moonblokz-blockchain-concept.md#dynamic-custodian-fee-post-mvp-concept) |
 | OG-006 | Blockchain / long-disconnect recovery | Post-MVP concept | Long-disconnect resynchronization is out of MVP scope: the current model logs the condition and relies on external operator intervention. A chain-internal watcher/subgroup/anchor recovery path is conceptual only. | Deployments that expect long but recoverable disconnections need future requirement and architecture work before relying on chain-internal recovery. | [`moonblokz-blockchain-concept.md` §Long-Disconnect Recovery](./moonblokz-blockchain-concept.md#long-disconnect-recovery-post-mvp-concept) |
@@ -38,10 +37,6 @@ The constraints reference records LoRa packet and airtime assumptions but states
 ### OG-002 — Flash wear-lifetime
 
 The constraints reference records the RP2040 flash geometry and states that flash wear-lifetime is not quantified. The storage algorithm is the linked source for the storage behavior; no durability budget is currently established in the knowledge base.
-
-### OG-003 — Storage slot-count divisor
-
-The constraints reference marks this as `Verify`: the general estimate using `MAX_BLOCK_SIZE` and the RP2040 placement using `SLOT_SIZE_BYTES` may not be the same calculation. Until the intended divisor is confirmed, capacity estimates derived from the general formula should be treated carefully.
 
 ### OG-004 — Telemetry drift and sharp edges
 

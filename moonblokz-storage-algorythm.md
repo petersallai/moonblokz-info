@@ -16,7 +16,7 @@ Its purpose is to capture:
 
 This file is the **primary knowledge-base document for the current formal storage model**.
 
-- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR53 / NFR1–NFR20 catalog that defines the required storage capabilities.
+- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR54 / NFR1–NFR20 catalog that defines the required storage capabilities.
 - Use [moonblokz-storage-architecture.md](./moonblokz-storage-architecture.md) for the authoritative crate-split, backend feature model, naming and structure patterns, and data-structure contracts that this formal model realizes.
 - Use [moonblokz-storage-concept.md](./moonblokz-storage-concept.md) for the higher-level explanation of why the storage crate is shaped this way and how it differs from the earlier article framing.
 - Use [moonblokz-storage-implementation.md](./moonblokz-storage-implementation.md) for engineering consequences of the current crate structure, feature model, mock-flash strategy, and backend implementation details.
@@ -96,9 +96,9 @@ The current storage crate must solve the following combined problem:
 
 The current storage implementation relies on these chain-types constants:
 
-- `MAX_BLOCK_SIZE = 2016` on the reference tier (the build selects it by a chain-types size-tier feature; DEC-220)
+- `MAX_BLOCK_SIZE = 2015` on the reference tier (the build selects it by the chain-types size-tier feature `block-size-2015`; DEC-220, DEC-419, DEC-425)
 - `HEADER_SIZE = 58 + SIGNATURE_SIZE`: 122 / 106 / 154 with Schnorr / `bls-min-sig` / `bls-min-pk` (DEC-251; built in Story 6.17)
-- `MAX_PAYLOAD_SIZE = MAX_BLOCK_SIZE - HEADER_SIZE`: 1894 / 1910 / 1862 on the reference tier
+- `MAX_PAYLOAD_SIZE = MAX_BLOCK_SIZE - HEADER_SIZE`: 1893 / 1909 / 1861 on the reference tier
 - `HASH_SIZE = 32`
 
 These are not storage-local conventions. They are canonical upstream contracts.
@@ -172,8 +172,8 @@ These constants are part of the storage contract because the control-plane recor
 The current public contract exposes exactly these methods:
 
 1. `init(private_key, own_node_id, init_params)`
-2. `save_block(storage_index, block)`
-3. `read_block_into(storage_index, out)` — the read each backend implements: it fills the caller's `MAX_BLOCK_SIZE` buffer, so a read costs the caller exactly one block-sized buffer; `read_block(storage_index)` is a provided method over it that returns an owned `Block`
+2. `save_block(storage_index, block, flag)` — the flag is one caller-owned bit persisted in the same write as the block; storage gives it no chain meaning (FR43), and the blockchain uses it as the block's signatures-accepted flag (DEC-420)
+3. `read_block_into(storage_index, out) -> Result<bool, StorageError>` — the read each backend implements: it fills the caller's `MAX_BLOCK_SIZE` buffer, so a read costs the caller exactly one block-sized buffer, and returns the slot flag only after the slot's integrity check; `read_block(storage_index)` is a provided method over it that returns an owned `Block` and drops the flag
 4. `capacity()`
 5. `set_chain_configuration(block)`
 6. `load_control_data()`
@@ -234,7 +234,7 @@ A control-plane replica is accepted only if all of the following hold:
 6. the stored `MAX_BLOCK_SIZE` matches the current runtime `MAX_BLOCK_SIZE`,
 7. if a chain-configuration block is present, it parses successfully as `Block`.
 
-This is layout version 1 (`CONTROL_PLANE_VERSION = 1`). The `MAX_BLOCK_SIZE` field was widened from `u16` to `u32` on 2026-11-10 without a version bump, because no device holds a chain (DEC-226). A record in the earlier 2-byte layout, or the reverse, fails condition 2 — its CRC sits at another offset and is checked before the version — so it loads as `ControlPlaneCorrupted`, not `ControlPlaneIncompatible`, and the node re-initializes destructively. From the first release the version-1 layout is fixed.
+This is layout version 1 (`CONTROL_PLANE_VERSION = 1`). The `MAX_BLOCK_SIZE` field was widened from `u16` to `u32` on 2026-11-10 without a version bump, because no device holds a chain (DEC-226). A record in the earlier 2-byte layout, or the reverse, fails condition 2 — its CRC sits at another offset and is checked before the version — so it loads as `ControlPlaneCorrupted`, not `ControlPlaneIncompatible`, and the node re-initializes destructively. Story 12.4's tier change (`MAX_BLOCK_SIZE` 2016 → 2015) also kept version 1: no format version is raised before a live chain exists (DEC-430). The record's size moves with `MAX_BLOCK_SIZE`, so a 2016-era record fails condition 2 the same way, and the node waits for `/I_`, which erases the region; rollback is re-flashing the earlier firmware and re-initializing, with no migration. From the first release the version-1 layout is fixed.
 
 ## D3. Control-plane uninitialized conditions
 
@@ -293,12 +293,13 @@ On the rp2040 backend the same result is produced on bytes, with no decoded reco
 For `MemoryBackend<const STORAGE_SIZE: usize>`:
 
 - control-plane reserved bytes = `CONTROL_PLANE_COUNT * CONTROL_PLANE_ENTRY_SIZE`
+- slot size = `MAX_BLOCK_SIZE + 1`: the block area, then the one-byte flag (DEC-427)
 - effective block-slot count =
-  `floor((STORAGE_SIZE - control_plane_reserved_bytes) / MAX_BLOCK_SIZE)`
+  `floor((STORAGE_SIZE - control_plane_reserved_bytes) / (MAX_BLOCK_SIZE + 1))`
   when positive, otherwise `0`
 - remainder bytes are unused.
 
-With the current chain-types constant `MAX_BLOCK_SIZE = 2016`, this means slot geometry is defined directly by the canonical block-size contract.
+With the reference tier's `MAX_BLOCK_SIZE = 2015`, a slot is 2016 B, so slot geometry follows the canonical block-size contract directly. The memory backend stores no hash, so its slot is smaller than the RP2040 slot; each backend counts its own slot.
 
 ## E2. Empty-slot rule
 
@@ -308,14 +309,15 @@ This is valid only because the chain-types contract guarantees that a valid bloc
 
 ## E3. Save algorithm
 
-For `save_block(storage_index, block)`:
+For `save_block(storage_index, block, flag)`:
 
 1. validate `storage_index < capacity`, else return `InvalidIndex`,
 2. compute slot byte range,
 3. obtain canonical serialized block bytes through `block.serialized_bytes()`,
 4. if serialized length exceeds `MAX_BLOCK_SIZE`, return `BackendIo { code: 1 }`,
 5. zero the whole slot,
-6. copy block bytes to the beginning of the slot.
+6. copy block bytes to the beginning of the slot,
+7. write the flag byte at offset `MAX_BLOCK_SIZE` (`0x01` set, `0x00` clear).
 
 ## E4. Read algorithm
 
@@ -324,15 +326,16 @@ For `read_block_into(storage_index, out)`:
 1. validate `storage_index < capacity`, else return `InvalidIndex`,
 2. compute slot byte range,
 3. if `slot[0] == 0`, return `BlockAbsent`,
-4. check that the slot frames a block,
-5. if it does not, return `BackendIo { code: 2 }`,
-6. otherwise copy the slot into `out`.
+4. if the flag byte is neither `0x00` nor `0x01`, return `BackendIo { code: 2 }`,
+5. check that the block area (the first `MAX_BLOCK_SIZE` bytes) frames a block,
+6. if it does not, return `BackendIo { code: 2 }`,
+7. otherwise copy the block area into `out` and return the flag.
 
 ## E5. Practical meaning of memory-backend parseability
 
-Because the memory backend checks the full fixed slot buffer with `BlockView::from_bytes` (the same framing rules `Block::from_bytes` applies), successful parseability depends on current chain-types rules:
+Because the memory backend checks the slot's full fixed block area with `BlockView::from_bytes` (the same framing rules `Block::from_bytes` applies), successful parseability depends on current chain-types rules:
 
-- full slot length is acceptable because `MAX_BLOCK_SIZE = slot size`,
+- the full block-area length is acceptable because it is exactly `MAX_BLOCK_SIZE`,
 - version byte must be non-zero,
 - the slot content must still be structurally acceptable to the canonical block parser.
 
@@ -356,12 +359,13 @@ The RP2040 backend defines:
 
 - `FLASH_PAGE_SIZE = 4096`
 - `RP2040_DEFAULT_FLASH_SIZE = 2 * 1024 * 1024`
-- `SLOT_HASH_OFFSET = MAX_BLOCK_SIZE = 2016`
-- `SLOT_SIZE_BYTES = MAX_BLOCK_SIZE + HASH_SIZE = 2048`
+- `SLOT_FLAG_OFFSET = MAX_BLOCK_SIZE = 2015`
+- `SLOT_HASH_OFFSET = MAX_BLOCK_SIZE + 1 = 2016`
+- `SLOT_SIZE_BYTES = MAX_BLOCK_SIZE + 1 + HASH_SIZE = 2048`
 - `CONTROL_PLANE_RESERVED_BYTES = CONTROL_PLANE_COUNT * FLASH_PAGE_SIZE = 12288`
 - `BLOCKS_PER_PAGE = floor(FLASH_PAGE_SIZE / SLOT_SIZE_BYTES) = 2`
 
-So with the current chain-types contracts, each RP2040 flash page stores exactly two block slots.
+So with the current chain-types contracts, each RP2040 flash page stores exactly two block slots, each with the full 32 B hash and the one-byte flag (DEC-419, DEC-427; built in Story 12.4).
 
 ## F2. Compile-time geometry guards
 
@@ -399,15 +403,15 @@ The page flash address is:
 
 ## F6. RP2040 save algorithm
 
-For `save_block(storage_index, block)`:
+For `save_block(storage_index, block, flag)`:
 
 1. validate `storage_index < capacity`, else return `InvalidIndex`,
 2. map index to page and slot coordinates,
 3. read the whole containing page into the page buffer,
 4. zero the target slot region,
 5. copy canonical block bytes into the block portion of the slot,
-6. compute `calculate_hash()` over the fixed `MAX_BLOCK_SIZE` block region,
-7. store that hash in the slot hash area,
+6. write the flag byte at `SLOT_FLAG_OFFSET` (`0x01` set, `0x00` clear),
+7. compute `calculate_hash()` over `[0, SLOT_HASH_OFFSET)`, the fixed `MAX_BLOCK_SIZE` block region and the flag, and store it in the slot hash area,
 8. erase the whole flash page,
 9. write back the full page buffer.
 
@@ -421,23 +425,26 @@ For `read_block_into(storage_index, out)`:
 4. extract the target slot bytes,
 5. if all slot bytes are `0xFF`, return `BlockAbsent`,
 6. read stored hash from the slot hash area,
-7. recompute hash over the fixed `MAX_BLOCK_SIZE` block area, in place in the page buffer,
+7. recompute hash over the fixed `MAX_BLOCK_SIZE` block area and the flag byte, in place in the page buffer,
 8. if hashes differ, return `IntegrityFailure`,
-9. check that the block area frames a block,
-10. if it does not, return `IntegrityFailure`,
-11. otherwise copy the block area into `out`.
+9. if the flag byte is neither `0x00` nor `0x01`, return `IntegrityFailure`,
+10. check that the block area frames a block,
+11. if it does not, return `IntegrityFailure`,
+12. otherwise copy the block area into `out` and return the flag.
 
 ## F8. Practical meaning of RP2040 hash verification
 
-The RP2040 backend hashes the fixed 2016-byte block area, not merely `block.serialized_bytes()` length.
+The RP2040 backend hashes the fixed 2015-byte block area and the flag byte (2016 B of input), not merely `block.serialized_bytes()` length.
 
-So the stored RP2040 hash is currently a hash of the persisted fixed-size canonical block region as stored in the slot.
+So the stored RP2040 hash is currently a hash of the persisted fixed-size canonical block region and its flag as stored in the slot: a corrupted flag fails the slot like any other corrupted byte, so corruption cannot turn a clear flag into a set one (DEC-427).
 
 It therefore verifies storage-slot integrity, not merely the logical serialized prefix in isolation.
 
 ## F9. Practical meaning of RP2040 overwrite behavior
 
 Because one slot write rewrites the containing 4096-byte page, the current RP2040 behavior is page-granular in flash even though the public API is slot-granular.
+
+The flag rides in that same page program, and the API offers no flag-only write or read, so the flag costs no extra erase or program and never exists without its block (DEC-420, DEC-426).
 
 ## Section G — `init()` Semantics
 

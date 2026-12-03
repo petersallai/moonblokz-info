@@ -15,6 +15,7 @@ When other storage knowledge-base files (concept, algorithm, implementation) cit
 - The 2026-02-28 edit pass added control-plane management requirements (FR6–FR20), storage layout and capacity updates, explicit control-plane lifecycle mapping in the User Journeys, and a normalized capability-oriented phrasing style across the FR catalog.
 - **2026-10-12 update:** FR11 no longer returns the private key and FR54 adds `load_private_key()` for the node runtime → crypto path, so the blockchain module never receives the key (BC-FR68) *(Project Lead decision)*. Built in Story 6.9: `load_private_key()` is a method of each backend struct, outside `StorageTrait` (DEC-267).
 - **2026-11-10 update:** the control-plane `max_block_size` field is `u32`, so a build block capacity above 65 535 B fits it; the control-plane version stays 1 and its layout is redefined in place, because no device holds a chain. A record in the other layout fails its CRC and loads as corrupted, and the node re-initializes destructively; no migration code (DEC-226, BC Story 6.15) *(Project Lead decision)*. Built in Story 6.15.
+- **2026-12-03 update (Story 12.4):** FR21 / FR22 — every block slot carries one caller-owned flag bit, written only in the block's own write and returned only after the slot's integrity check; there is no flag-only write or read (DEC-426); the blockchain uses it as the block's signatures-accepted flag (DEC-420). FR26 — on RP2040 the slot hash covers the block area and the flag (DEC-427). FR13 — the control-plane version stays 1 through this layout change: no format version is raised before a live chain exists (DEC-430) *(Project Lead decisions)*. Built in Story 12.4.
 
 ## Related Knowledge-Base Documents
 
@@ -340,7 +341,7 @@ With a 1-engineer MVP team, scope discipline is critical. Mitigate by excluding 
 - FR11: Storage can load the control-plane data through `load_control_data()` and return own node id, init parameters, and optional chain configuration block; it does not return the private key (see FR54).
 - FR54: Storage can return the persisted private key only through a separate `load_private_key()` call. The node runtime uses it to hand the key to the crypto module; the blockchain module, which calls `load_control_data()`, never receives the key ([BC-FR68](./moonblokz-blockchain-prd.md); Project Lead decision, 2026-10-12).
 - FR12: Storage can return an explicit error from `load_control_data()` when storage has not been initialized.
-- FR13: Storage can persist control-plane schema fields including version constant, persisted size fields, `max_block_size` (`u32`), reserved `chain_config_block` space, and `crc32`.
+- FR13: Storage can persist control-plane schema fields including version constant, persisted size fields, `max_block_size` (`u32`), reserved `chain_config_block` space, and `crc32`. The version constant stays 1 until a live chain exists: a pre-release layout change keeps it, and a record in another layout fails its CRC and is re-initialized (DEC-226, DEC-430).
 - FR14: Storage can validate persisted size fields against runtime constants from the binary and return an explicit error on mismatch.
 - FR15: Storage can reserve and persist chain-configuration block space during `init()` even when no chain configuration is set yet.
 - FR16: Storage can write control-plane data to `CONTROL_PLANE_COUNT` replicated instances on every modifying operation (`init`, `set_chain_configuration`).
@@ -351,15 +352,15 @@ With a 1-engineer MVP team, scope discipline is critical. Mitigate by excluding 
 
 ### Indexed Persistence & Retrieval
 
-- FR21: MoonBlokz Chain Runtime can persist a blockchain block at a specific `storage_index`.
-- FR22: MoonBlokz Chain Runtime can retrieve a blockchain block from a specific `storage_index`.
+- FR21: MoonBlokz Chain Runtime can persist a blockchain block at a specific `storage_index`, together with one caller-owned flag bit written in the same write (`save_block(storage_index, block, flag)`); storage offers no flag-only write (DEC-426).
+- FR22: MoonBlokz Chain Runtime can retrieve a blockchain block from a specific `storage_index`, with the flag it was written with, returned only after the integrity check (`read_block_into(storage_index, out) -> Result<bool, StorageError>`); storage offers no flag-only read (DEC-426).
 - FR23: Storage can map `storage_index` deterministically to physical storage address space.
 - FR24: Storage can reject persistence operations targeting invalid or out-of-range indices.
 - FR25: Storage can report whether a requested indexed block is absent, valid, or invalid.
 
 ### Integrity & Error Semantics
 
-- FR26: Storage can recompute and verify block hash integrity on retrieval before returning block data.
+- FR26: Storage can recompute and verify block hash integrity on retrieval before returning block data; the verified range includes the slot's flag (on RP2040 the slot hash covers the zero-padded block area and the flag byte, DEC-427).
 - FR27: Storage can return explicit integrity errors when computed and stored block hashes differ.
 - FR28: Storage can detect partial or invalid write artifacts during subsequent read/startup operations.
 - FR29: Storage can surface explicit error categories suitable for chain-level recovery decisions.

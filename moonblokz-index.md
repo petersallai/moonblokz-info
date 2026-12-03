@@ -130,7 +130,7 @@ A cross-cutting register for unresolved gaps, verified documentation drift, and 
 This document explains:
 
 - radio and airtime deployment gaps such as the missing regional LoRa duty-cycle limit,
-- flash and storage-geometry gaps such as unquantified wear-lifetime and the storage slot-count divisor verification item,
+- flash gaps such as unquantified wear-lifetime,
 - telemetry deployment-model and docs-vs-code drift across Probe, HUB, Collector, CLI, and Update Server,
 - the accepted MVP no-saturation-handling stance for bounded UTXO retention,
 - the post-MVP sequence wrap-around question (the MVP blockchain specification gaps were all closed by 2026-10-28),

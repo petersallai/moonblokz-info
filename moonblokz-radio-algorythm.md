@@ -107,10 +107,10 @@ Compilation fails if these exclusivity rules are violated.
 The library defines these protocol-visible size constants:
 
 - `RADIO_PACKET_SIZE = 215`
-- `RADIO_MAX_MESSAGE_SIZE = 2013`
+- `RADIO_MAX_MESSAGE_SIZE = 2028` (2013 until Story 12.4; DEC-419)
 - `RADIO_MULTI_PACKET_MESSAGE_HEADER_SIZE = 13`
 - `RADIO_MULTI_PACKET_PACKET_HEADER_SIZE = 15`
-- `RADIO_MAX_PACKET_COUNT = ceil((RADIO_MAX_MESSAGE_SIZE - 13) / (RADIO_PACKET_SIZE - 15))`
+- `RADIO_MAX_PACKET_COUNT = ceil((RADIO_MAX_MESSAGE_SIZE - 13) / (RADIO_PACKET_SIZE - 15))` = 11
 
 These values directly shape fragmentation and interoperability.
 
@@ -273,7 +273,7 @@ Carries:
 - CRC32C payload checksum
 - block payload bytes
 
-The block bytes fit at most `RADIO_MAX_MESSAGE_SIZE − 13 = 2000` B, less than the reference block capacity `MAX_BLOCK_SIZE = 2016` B: `add_block_with` copies the bytes into a fixed message buffer, so a 2001–2016 B block panics on the slice. This is LoRa-transport-specific and pre-existing, recorded by Story 6.15 and not fixed there; the owner is the radio / node-runtime layer.
+The block bytes fit at most `RADIO_MAX_MESSAGE_SIZE − 13 = 2015` B, exactly the reference block capacity `MAX_BLOCK_SIZE = 2015` B, so a maximal block goes through `add_block_with` in 11 packets (DEC-419; built in Story 12.4, which closed the 2001–2016 B slice panic recorded by Story 6.15). `RADIO_MAX_MESSAGE_SIZE` is compatibility-critical: every node of a mesh runs the same value. radio-lib has no chain-types dependency, so the two numbers are tied by radio-lib's tests (a 2015 B round-trip); the build-time check `MAX_BLOCK_SIZE ≤ RADIO_MAX_MESSAGE_SIZE − 13` comes with the Epic 12 radio story, in the node runtime that first links both crates (DEC-429).
 
 ### `AddTransaction`
 

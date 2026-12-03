@@ -6,7 +6,7 @@ This document is the **authoritative source** for the architecture of the `moonb
 
 When other storage knowledge-base files (concept, algorithm, implementation) describe crate boundaries, public API surfaces, backend isolation rules, feature gating, naming conventions, project structure, or block/storage data-structure contracts, the canonical wording lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the Project Lead.
 
-The behavioral requirements (FR1–FR53, NFR1–NFR20) remain anchored in [`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md); this architecture document specifies how those requirements are realized in code shape.
+The behavioral requirements (FR1–FR54, NFR1–NFR20) remain anchored in [`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md); this architecture document specifies how those requirements are realized in code shape.
 
 ## Provenance
 
@@ -18,7 +18,7 @@ The behavioral requirements (FR1–FR53, NFR1–NFR20) remain anchored in [`moon
 
 ## Related Knowledge-Base Documents
 
-- [`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md) — authoritative FR1–FR53 functional requirements and NFR1–NFR20 Non-Functional Requirements that this architecture realizes.
+- [`moonblokz-storage-prd.md`](./moonblokz-storage-prd.md) — authoritative FR1–FR54 functional requirements and NFR1–NFR20 Non-Functional Requirements that this architecture realizes.
 - [`moonblokz-storage-concept.md`](./moonblokz-storage-concept.md) — conceptual operating model grounded in the current code.
 - [`moonblokz-storage-algorythm.md`](./moonblokz-storage-algorythm.md) — formal algorithm description grounded in the current code.
 - [`moonblokz-storage-implementation.md`](./moonblokz-storage-implementation.md) — engineering consequences grounded in the current code.
@@ -34,7 +34,7 @@ _This document builds collaboratively through step-by-step discovery. Sections a
 ### Requirements Overview
 
 **Functional Requirements:**
-The PRD defines a broad but coherent capability contract (FR1–FR53) centered on deterministic embedded storage for blockchain data. Architecturally, these requirements imply clear subsystem boundaries: storage lifecycle management, control-plane management, indexed persistence/retrieval, integrity/error semantics, runtime integration, backend portability via feature selection, blockchain-types contract separation, and documentation/distribution discipline. The feature set is implementation-agnostic at PRD level but strongly constrains architecture toward explicit interfaces and predictable state handling.
+The PRD defines a broad but coherent capability contract (FR1–FR54) centered on deterministic embedded storage for blockchain data. Architecturally, these requirements imply clear subsystem boundaries: storage lifecycle management, control-plane management, indexed persistence/retrieval, integrity/error semantics, runtime integration, backend portability via feature selection, blockchain-types contract separation, and documentation/distribution discipline. The feature set is implementation-agnostic at PRD level but strongly constrains architecture toward explicit interfaces and predictable state handling.
 
 **Non-Functional Requirements:**
 The strongest architectural drivers are deterministic behavior, bounded operation in constrained hardware contexts, integrity-safe retrieval semantics, and explicit error signaling under failure conditions. Integration constraints are especially important: Embassy-compatible runtime behavior, Rust `no_std` synchronous interfaces, and consistent semantics across RP2040 and in-memory test backend implementations. Encryption is explicitly out of scope at this layer.
@@ -648,7 +648,7 @@ This appendix defines architecture-level data structure contracts and ownership 
   - fixed-size header + variable-size payload
   - little-endian for multi-byte fields
   - payload structure depends on payload type
-- `MAX_BLOCK_SIZE` is a compile-time constant from `moonblokz-chain-types`, selected by the build's size-tier feature (2016 B on the reference tier), which the storage crate forwards.
+- `MAX_BLOCK_SIZE` is a compile-time constant from `moonblokz-chain-types`, selected by the build's size-tier feature (2015 B on the reference tier, `block-size-2015`; DEC-419, DEC-425), which the storage crate forwards.
 
 **Header Fields (Part V):**
 - `version (u8)`
@@ -667,17 +667,19 @@ This appendix defines architecture-level data structure contracts and ownership 
 - Storage index type uses canonical naming: `storage_index`.
 - RP2040 backend uses flash page-based placement with compile-time constants:
   - `FLASH_PAGE_SIZE = 4096`
-  - `SLOT_HASH_OFFSET = MAX_BLOCK_SIZE`
-  - `SLOT_SIZE_BYTES = MAX_BLOCK_SIZE + HASH_SIZE`
+  - `SLOT_FLAG_OFFSET = MAX_BLOCK_SIZE`
+  - `SLOT_HASH_OFFSET = MAX_BLOCK_SIZE + 1`
+  - `SLOT_SIZE_BYTES = MAX_BLOCK_SIZE + 1 + HASH_SIZE` (2048 on the reference tier)
   - `BLOCKS_PER_PAGE = FLASH_PAGE_SIZE / SLOT_SIZE_BYTES` (floor)
 - `BLOCKS_PER_PAGE` must be `>= 1`, otherwise the compile-time guard in `backend_rp2040.rs` rejects the configuration. A second guard requires one control-plane replica, which embeds a `MAX_BLOCK_SIZE` chain-config block, to fit one page: `MAX_BLOCK_SIZE ≤ 3949`, so the 65536 tier does not compile on this backend.
-- Each slot stores the canonical block bytes followed by a per-slot integrity hash. The hash is computed over the fixed `MAX_BLOCK_SIZE` block region and stored at offset `SLOT_HASH_OFFSET` within the slot.
+- Each slot stores the canonical block bytes (zero-padded to `MAX_BLOCK_SIZE`), the caller's one-byte flag at `SLOT_FLAG_OFFSET` (`0x01` set, `0x00` clear, any other value malformed → `IntegrityFailure`), and a per-slot integrity hash. The hash is computed over `[0, SLOT_HASH_OFFSET)` — the block region and the flag — and stored at offset `SLOT_HASH_OFFSET` within the slot (DEC-427; built in Story 12.4).
+- The flag is written only by `save_block(storage_index, block, flag)`, in the same write as its block, and returned only by `read_block_into(storage_index, out) -> Result<bool, StorageError>` after the integrity check; there is no flag-only write or read (DEC-426). Storage owns no chain meaning for it (FR43); the blockchain names it "signatures accepted" (DEC-420). The memory backend keeps the same byte after the block (slot `MAX_BLOCK_SIZE + 1`, no hash) with the same encoding (NFR17).
 - Mapping rules:
   - `page_index = storage_index / BLOCKS_PER_PAGE`
   - `slot_index = storage_index % BLOCKS_PER_PAGE`
   - `byte_offset_in_page = slot_index * SLOT_SIZE_BYTES`
   - `flash_address = page_base(page_index) + byte_offset_in_page`
-- A block (and its trailing hash) never crosses page boundaries.
+- A block (with its flag and trailing hash) never crosses page boundaries.
 - If `SLOT_SIZE_BYTES` does not divide page size exactly, tail bytes in each page remain reserved/unused.
 
 ### Invariants
@@ -715,7 +717,7 @@ This appendix defines architecture-level data structure contracts and ownership 
 ### Evolution Rules
 
 - Additive changes to data structures require backward-compatibility review.
-- Breaking type/binary-layout changes require explicit versioning and migration strategy definition before release-phase publication. Before that, a control-plane layout change may keep version 1 and rely on destructive re-initialization, as the `u32` `max_block_size` field did (DEC-226).
+- Breaking type/binary-layout changes require explicit versioning and migration strategy definition before release-phase publication. Before that, a control-plane layout change may keep version 1 and rely on destructive re-initialization, as the `u32` `max_block_size` field did (DEC-226) and Story 12.4's 2015 B tier and slot flag did: no format version is raised before a live chain exists (DEC-430).
 - Architecture and docs must be updated before implementation diverges from this contract.
 
 ### AI Agent Implementation Guidance

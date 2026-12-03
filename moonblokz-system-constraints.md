@@ -55,7 +55,7 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 |---|---:|---|
 | `MAX_NODES` | 1000 (RP2040 profiles since Story 12.2: 1000 Schnorr, 258 `bls-min-sig`, 211 `bls-min-pk`, §3.4) | **The build's node capacity.** Sizes all node-id-indexed arrays (`NodeInfo`, `VoteEngine.accumulated_vote`); every node holds an entry for every registered node. The network cap is chain parameter ID 32 `max_node_count`, which acceptance bounds by `MAX_NODES` (DEC-228). Dominant RAM driver — see §3. |
 | `SNAKE_CHAIN_LENGTH_MAX` | 500 | **Capacity** of the active-chain window, not its length. The length in force, `W`, is chain configuration ([BC-FR56](./moonblokz-blockchain-prd.md)) and acceptance requires `W ≤ SNAKE_CHAIN_LENGTH_MAX`; a build whose capacity is below the chain's `W` cannot join. See D2 in §7. |
-| `MAX_BLOCK_SIZE` | 2016 | **Build tier feature**, not a const generic: the block capacity a `moonblokz-chain-types` size-tier feature selects (`block-size-2016` default, `block-size-65536`; DEC-220). Acceptance requires the chain's `block_size_limit` to fit it; a larger block is a local refusal, never exact evidence of invalidity (DEC-225). See §4. |
+| `MAX_BLOCK_SIZE` | 2015 | **Build tier feature**, not a const generic: the block capacity a `moonblokz-chain-types` size-tier feature selects (`block-size-2015` default, `block-size-65536`; DEC-220). Acceptance requires the chain's `block_size_limit` to fit it; a larger block is a local refusal, never exact evidence of invalidity (DEC-225). See §4. |
 | `MAX_BLOCKS` | 600 | In-RAM block-table slots; 1:1 with RP2040 durable flash capacity (see §4). Chain-config acceptance also requires `W + 2·H ≤ MAX_BLOCKS` ([BC-FR8](./moonblokz-blockchain-prd.md), DEC-160). With `MAX_NODES` it is bounded by the branch-value proof `MAX_BLOCKS · VALUE_CAP ≤ u64::MAX`: a build profile keeps `MAX_BLOCKS · MAX_NODES` below about 8.6 · 10⁷ (architecture §6.4, DEC-264). |
 | `MAX_BRANCH_COUNT` | 40 | Chain-heads table capacity; Collecting-phase branch headroom. |
 | `MEMPOOL_COMPACT_BYTES` | 20160 | Mempool compact buffer (~10 × `MAX_BLOCK_SIZE`; at least `MAX_BLOCK_SIZE`, [BC-FR56](./moonblokz-blockchain-prd.md), DEC-223). |
@@ -86,7 +86,7 @@ Every wire layout follows these sizes (DEC-251; built in Story 6.17); the derive
 
 Global, all families:
 - `MAX_AGGREGATED_SIGNATURES = 50` (count cap).
-- Practical supporter capacity of an approval evidence block (DEC-195 / DEC-241 / DEC-242: a `⌈m/8⌉ B` signer bitmap, no per-signer id) in a 2 016 B block: with Schnorr the aggregate grows by 32 B per signer, so the fixed part is 1 339 B at `required_support = 40` (69 late entries fit) and 1 662 B at 50 (29 fit), and about 57 signers would fit with no late entry; with BLS the aggregate is constant (50 / 98 B), and the `m u8` field bounds the subgroup instead (`m = 2r − 1 ≤ 255`, so `r ≤ 128`). The global cap of 50 is just below the Schnorr ceiling; a BLS-centered deployment could carry more if the cap were raised. Chain acceptance guarantees that the fixed part fits (configuration §6 check 20, DEC-257).
+- Practical supporter capacity of an approval evidence block (DEC-195 / DEC-241 / DEC-242: a `⌈m/8⌉ B` signer bitmap, no per-signer id) in a 2 015 B block: with Schnorr the aggregate grows by 32 B per signer, so the fixed part is 1 339 B at `required_support = 40` (69 late entries fit) and 1 662 B at 50 (28 fit), and about 57 signers would fit with no late entry; with BLS the aggregate is constant (50 / 98 B), and the `m u8` field bounds the subgroup instead (`m = 2r − 1 ≤ 255`, so `r ≤ 128`). The global cap of 50 is just below the Schnorr ceiling; a BLS-centered deployment could carry more if the cap were raised. Chain acceptance guarantees that the fixed part fits (configuration §6 check 20, DEC-257).
 - An approval evidence block always fits its run: every block at `s ≡ H − 1 (mod H)` must be clean (no UTXO output, no registration; [BC-FR48](./moonblokz-blockchain-prd.md), DEC-265), which costs about 2 % of block positions at the defaults (`W = 500`, `H = 50`) and keeps a proposer's replays within `H` positions of its deviation, so the approval evidence lands by `p + H` ([BC-FR27](./moonblokz-blockchain-prd.md), DEC-258).
 
 `MAX_AGGREGATED_SIGNATURES` is also the per-build bound `required_support` is checked against at chain acceptance: the parameter is literal-only and refused above it, never clamped — the chain-declared ceiling `max_aggregated_signatures` was retired on 2026-10-12 (DEC-075). See [Configuration Module Specification](./moonblokz-configuration-specification.md) §6 for why a per-build bound must be literal-only.
@@ -184,17 +184,17 @@ Authoritative sources: [`moonblokz-storage-algorythm.md`](./moonblokz-storage-al
 
 | Constant | Value | Note |
 |---|---:|---|
-| `MAX_BLOCK_SIZE` | 2016 B | The reference tier's block capacity (chain-types `block-size-2016`); the values below that derive from it are the reference tier's. |
+| `MAX_BLOCK_SIZE` | 2015 B | The reference tier's block capacity (chain-types `block-size-2015`; 2016 until Story 12.4, DEC-419); the values below that derive from it are the reference tier's. |
 | `HEADER_SIZE` | 122 / 106 / 154 B | `58 + SIGNATURE_SIZE`, Schnorr / `bls-min-sig` / `bls-min-pk` (DEC-251; built in Story 6.17). |
-| `MAX_PAYLOAD_SIZE` | 1894 / 1910 / 1862 B | `MAX_BLOCK_SIZE − HEADER_SIZE`; per scheme, 18 / 22 / 13 node transfers or 39 / 16 / 28 balance entries per block. |
+| `MAX_PAYLOAD_SIZE` | 1893 / 1909 / 1861 B | `MAX_BLOCK_SIZE − HEADER_SIZE`; per scheme, 18 / 22 / 13 node transfers or 39 / 16 / 28 balance entries per block. |
 | `HASH_SIZE` | 32 B | SHA-256 per-slot integrity hash. |
 | `FLASH_PAGE_SIZE` | 4096 B | RP2040 erase/write unit. |
-| `SLOT_SIZE_BYTES` | 2048 B | `MAX_BLOCK_SIZE + HASH_SIZE`. |
+| `SLOT_SIZE_BYTES` | 2048 B | `MAX_BLOCK_SIZE + 1 + HASH_SIZE`: the zero-padded block area, the one-byte signatures-accepted flag, and the SHA-256 over both (DEC-427; built in Story 12.4). |
 | `BLOCKS_PER_PAGE` | 2 | `floor(FLASH_PAGE_SIZE / SLOT_SIZE_BYTES)`; must be ≥ 1. |
 | RP2040 flash | 2 MB | `MAX_BLOCKS = 600` derived from `2 MB − code − control plane ÷ 4 KB page × 2 slots/page`. |
 | Empty-slot marker | `version == 0` | Reserved by chain-types for storage empty-slot detection. |
 
-A block plus its trailing hash never crosses a page boundary. Flash wear-lifetime is **not** quantified (gap — §7).
+A block plus its flag and trailing hash never crosses a page boundary. Flash wear-lifetime is **not** quantified (gap — §7).
 
 ---
 
@@ -205,7 +205,7 @@ Authoritative sources: [`moonblokz-simulator-algorythm.md`](./moonblokz-simulato
 | Parameter | Value / rule | Note |
 |---|---|---|
 | Radio type | Direct LoRa (not LoRaWAN) | radio-concept. |
-| LoRa packet payload | ~255 B | Radio fragmentation unit; blocks (up to `MAX_BLOCK_SIZE = 2016 B` on the reference tier) are fragmented across packets. |
+| LoRa packet payload | ~255 B | Radio fragmentation unit; blocks (up to `MAX_BLOCK_SIZE = 2015 B` on the reference tier) are fragmented across packets, at most `RADIO_MAX_PACKET_COUNT = 11` per message ([radio algorithm](./moonblokz-radio-algorythm.md), DEC-419). |
 | Airtime model | f(bandwidth, spreading factor, payload) | LoRa-style estimation. |
 | Spreading factor | `5..=12` | Validated range. |
 | Airtime payload clamp | payloads > 255 B clamped to 255 for estimation | Simulator airtime rule. |
@@ -245,14 +245,14 @@ Per [`AGENTS.md`](./AGENTS.md), divergences must be flagged, not silently resolv
 | D2 | **Resolved (Story 5.11, 2026-10-08)** | The active-chain window split ([`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §5, decision #23) is in source: the const generic is `SNAKE_CHAIN_LENGTH_MAX`, and the FR60 window check and the FR2 stopping condition read the chain-configured `W`. | A chain that leaves `W` at its default 500 is refused by a smaller build such as the BLS-small profile (capacity 300, §3) ([configuration specification](./moonblokz-configuration-specification.md) §6 check 6). |
 | G1 | Gap | No regional LoRa **duty-cycle** limit documented anywhere. | Capacity/airtime planning for real deployments cannot be grounded in KB values. |
 | G2 | Gap | Flash **wear-lifetime** not quantified ([`moonblokz-storage-algorythm.md`](./moonblokz-storage-algorythm.md) explicitly defers it). | Long-term durability budgeting is undefined. |
-| G3 | Verify | Storage general slot-count formula divides by `MAX_BLOCK_SIZE` (2016), while the RP2040 placement contract uses `SLOT_SIZE_BYTES` (2048, includes the per-slot hash). | General capacity estimate may slightly over-count slots vs. the hardware geometry; confirm intended divisor. |
+| G3 | **Resolved (source-confirmed, Story 12.4)** | Each backend divides by its own slot size: the memory backend by `MAX_BLOCK_SIZE + 1` (block area and flag, no hash; [storage algorithm](./moonblokz-storage-algorythm.md) §E1), the RP2040 backend page-granularly by `SLOT_SIZE_BYTES` (2048: block area, flag, hash; §F4). Read with `BLOCK_SIZE` = `SLOT_SIZE_BYTES`, the [storage PRD](./moonblokz-storage-prd.md)'s capacity formula gives the RP2040 count exactly, since the block region is whole pages. | No formula applies the memory backend's divisor to the hardware geometry, so no capacity estimate over-counts RP2040 slots. |
 | G4 | **Resolved (DEC-183, DEC-203)** — first step 240 000 ms (4 min), later steps `grace_period_step_ms` 900 000 ms (15 min, ID 31). | `grace_period_window_ms` defaulted to 30 s ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1 ID 2). That is below the measured unsigned-block propagation median of 33 s, and well below the verification-inclusive estimate of §2.1 (about 1–2.3 min per block). | A grace this short expires before most nodes hold the top creator's block and starts needless deviations; it is to be sized with the deviation-approval reform (OG-015, AR-021). |
 
 ---
 
 ## Related Documents
 
-- [`moonblokz-open-gaps-register.md`](./moonblokz-open-gaps-register.md) — consolidates unresolved gaps and verification items, including the duty-cycle, flash wear-lifetime, and storage divisor items listed here.
+- [`moonblokz-open-gaps-register.md`](./moonblokz-open-gaps-register.md) — consolidates unresolved gaps and verification items, including the duty-cycle and flash wear-lifetime items listed here.
 - [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) — authoritative for const-generics, RAM budget, stack frames, tuning.
 - [`moonblokz-crypto-algorythm.md`](./moonblokz-crypto-algorythm.md) — authoritative for crypto constants and bounded aggregation.
 - [`moonblokz-storage-algorythm.md`](./moonblokz-storage-algorythm.md) / [`moonblokz-storage-architecture.md`](./moonblokz-storage-architecture.md) — authoritative for block size and flash geometry.

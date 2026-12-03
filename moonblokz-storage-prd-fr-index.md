@@ -45,8 +45,8 @@ Search by anchor rather than citing a line: anchors are stable across edits, lin
 ### Indexed Persistence & Retrieval
 | FR | Subject |
 |----|---------|
-| FR21 | Persist a blockchain block at a specific storage_index |
-| FR22 | Retrieve a blockchain block from a specific storage_index |
+| FR21 | Persist a blockchain block, with its caller-owned flag, at a specific storage_index |
+| FR22 | Retrieve a blockchain block, with its flag, from a specific storage_index |
 | FR23 | Map storage_index deterministically to physical address space |
 | FR24 | Reject persistence operations targeting invalid or out-of-range indices |
 | FR25 | Report whether an indexed block is absent, valid, or invalid |
@@ -54,7 +54,7 @@ Search by anchor rather than citing a line: anchors are stable across edits, lin
 ### Integrity & Error Semantics
 | FR | Subject |
 |----|---------|
-| FR26 | Recompute and verify block hash on retrieval |
+| FR26 | Recompute and verify block hash (block area and flag) on retrieval |
 | FR27 | Return explicit integrity errors on hash mismatch |
 | FR28 | Detect partial or invalid write artifacts on read or startup |
 | FR29 | Surface explicit error categories for chain-level recovery |

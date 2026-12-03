@@ -16,7 +16,7 @@ Its purpose is to describe:
 This file is intentionally focused on conceptual understanding rather than exact byte offsets or repository-internal implementation walkthroughs.
 
 - Use this document to understand **what the current storage crate is for**, **why its public contract is deliberately small**, and **which storage trade-offs and boundaries MoonBlokz currently treats as architectural rather than merely mechanical details**.
-- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR53 / NFR1–NFR20 catalog that defines what the storage crate must do.
+- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR54 / NFR1–NFR20 catalog that defines what the storage crate must do.
 - Use [moonblokz-storage-architecture.md](./moonblokz-storage-architecture.md) for the authoritative crate-split, backend feature model, naming and structure patterns, and data-structure contracts that the crate realizes.
 - Use [moonblokz-storage-algorythm.md](./moonblokz-storage-algorythm.md) for the formal API contract, slot/page mapping rules, control-plane record structure, error outcomes, backend behavior, and the exact chain-types-derived storage constraints.
 - Use [moonblokz-storage-implementation.md](./moonblokz-storage-implementation.md) for engineering consequences of the current crate structure, feature model, RP2040 flash implementation, mock-flash testing strategy, and remaining open limits.
@@ -294,9 +294,9 @@ This is a significant conceptual clarification relative to the article: the curr
 
 `moonblokz-chain-types` documents that callers typically hash `block.serialized_bytes()`. The RP2040 storage backend does something more specific for storage integrity.
 
-It hashes the fixed `MAX_BLOCK_SIZE` slot-sized block area, not only the logical serialized length.
+It hashes the fixed `MAX_BLOCK_SIZE` slot-sized block area and the slot's flag byte, not only the logical serialized length.
 
-Conceptually, that means the RP2040 stored hash is not a general blockchain identity hash. It is a **storage-slot integrity hash** over the persisted fixed-size block region.
+Conceptually, that means the RP2040 stored hash is not a general blockchain identity hash. It is a **storage-slot integrity hash** over the persisted fixed-size block region and its flag.
 
 That distinction matters because it explains why the RP2040 backend can detect corruption of the stored slot representation while still relying on canonical block parsing afterward.
 
@@ -346,7 +346,7 @@ The current RP2040 backend implements:
 
 - 4 KB flash pages,
 - multiple slots per page,
-- each slot sized as `MAX_BLOCK_SIZE + HASH_SIZE`,
+- each slot sized as `MAX_BLOCK_SIZE + 1 + HASH_SIZE` (the block area, a one-byte caller-owned flag, the hash; DEC-427),
 - and page rewrites when any slot within the page is updated.
 
 That is compatible with the article’s flash-awareness, but the concrete formalization is now code-defined rather than article-defined.
