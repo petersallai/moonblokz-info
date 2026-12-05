@@ -116,7 +116,7 @@ The concrete in-memory layouts, field-by-field sizes, alignment, sentinels, and 
 - **Mempool** → architecture §3.3 (sub-crate API) and §6.8 (internals).
 - **Vote engine** → architecture §3.4 (sub-crate API) and §6.9 (internals).
 - **Scheduler / `NextCall` deadlines** → architecture §4.2 (`scheduler.rs`) and §6.7 (`SchedulerState` ~72 B with `Option<u64>` deadlines).
-- **Emit scratch / outcome view source** → architecture §4.2 (`emit_scratch.rs`) and §6.6.
+- **Created-block outcome source** → architecture §3.2 (`TickOutcome::SendCreatedBlock`, `created_block`) and §6.6 (`EmitScratch` not built, DEC-447).
 
 The bridging principle of FR16 — that durable storage is permissive during the Collecting and Processing phases and remains permissive in Ready phase except when intake-time exact evidence of invalidity is already present — is preserved verbatim in the architecture's intake module (§4.2 `intake.rs`). The intake-time forms of exact evidence of invalidity (parsing failure; direct-active-extension creator-signature invalidity when `previous_hash = active_chain_head_hash` and the creator key is derivable from the current active chain; chain-config content-signature invalidity against `node_zero_public_key`; configuration-module rejection of chain-config content; Ready-phase chain-config content mismatch against the durable-locked configuration; deviation-branch creator-exclusivity violation; FR69 node-zero trust-anchor mismatches on node-`#0` registration, balance-block NodeInfo, or chain-config signature material) map onto `Rejected(RejectReason)` variants of the `ReceiveBlockOutcome` enum per PRD FR10's Implementation annotation.
 

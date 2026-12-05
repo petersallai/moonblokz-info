@@ -125,14 +125,14 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 |---|---:|---:|---:|---|
 | `NodeInfo` (SoA) | ~44 KB | ~108 KB | ~60 KB | `MAX_NODES` × (`PUBLIC_KEY_SIZE` + 8 + 4) |
 | `BlockTable` | 31.2 KB | 31.2 KB | 31.2 KB | `MAX_BLOCKS` × 52 B: the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
-| `ChainHeadsTable` | 2.88 KB | 2.88 KB | 2.88 KB | `MAX_BRANCH_COUNT` × 72 B (architecture §7.1; was listed here as 32 B) |
+| `ChainHeadsTable` | 2.56 KB | 2.56 KB | 2.56 KB | `MAX_BRANCH_COUNT` × 64 B (architecture §7.1; 72 B before DEC-444) |
 | `ApprovalAccumulator` | ~3.7 KB | ~2.9 KB | ~5.3 KB | the ranked subgroup and every held support's serialized multi-signature until the approval evidence block is built (DEC-236) |
 | Active-set counter, circulating currency, requester LRU, non-conflict ring, support-relay FIFO | ~4.2 KB | ~4.2 KB | ~4.2 KB | DEC-185 / DEC-213 (`MAX_NODES` × 2 B + 4 B tail creator), no exclusion markers (the late-node hold is in `VoteEngine`, DEC-338; FR72 needs none, DEC-279, DEC-280), DEC-192 / DEC-387 (`u128`, 16 B), DEC-189 (~384 B, sized by 10.4), DEC-198 / DEC-219 (16 × 13 B + 4 B support floor), DEC-199 / DEC-231 (128 × 12 B + 1 B cursor) |
-| `EmitScratch` + scheduler + lifecycle + PRNG | ~2.1 KB | ~2.1 KB | ~2.1 KB | `MAX_BLOCK_SIZE` buffer + small fields |
-| **`moonblokz-blockchain` subtotal** | **~87 KB** | **~150 KB** | **~105 KB** | matches architecture §7.1 / §7.2 (refreshed 2026-11-26: Story 7.1's 4-byte bitfield, −16.8 KB); min-pk derived from the rows (estimate) |
+| scheduler + lifecycle + PRNG | ~0.1 KB | ~0.1 KB | ~0.1 KB | small fields; no `EmitScratch` buffer (DEC-447) |
+| **`moonblokz-blockchain` subtotal** | **~85 KB** | **~148 KB** | **~103 KB** | matches architecture §7.1 / §7.2 (refreshed 2026-11-26: Story 7.1's 4-byte bitfield, −16.8 KB; 2026-12-05: no `EmitScratch` and the 64 B chain-heads entry, −2.3 KB, DEC-444, DEC-447); min-pk derived from the rows (estimate) |
 | `Mempool` (sibling `moonblokz-mempool`) | 23.3 KB | 23.3 KB | 23.3 KB | measured 23 280 B (Story 7.4; 24 304 B in Story 7.3, before the stored expiry was removed, DEC-363), a `Blockchain` field counted in the blockchain task pool (DEC-351): `MEMPOOL_COMPACT_BYTES` + compact index (128 × 24 B, `u32` offsets, DEC-223) including stored `transaction_fee` + small fields; authoritative layout in blockchain architecture §6.8 |
 | `VoteEngine.accumulated_vote` + late-node hold count (sibling `moonblokz-vote`) | ~5 KB | ~5 KB | ~5 KB | `MAX_NODES` × (4 + 1) B; the 1 B hold count is DEC-338, built (7.7) |
-| **blockchain + mempool + vote** | **~132 KB** | **~195 KB** | **~149 KB** | estimates at 1 000 nodes; §3.2 counts the measured profiles |
+| **blockchain + mempool + vote** | **~130 KB** | **~193 KB** | **~147 KB** | estimates at 1 000 nodes; §3.2 counts the measured profiles |
 
 Measured (Story 6.17, footprint probe): the blockchain's static RAM, its `VoteEngine` included, is about 54 800 B (about 58 500 / 57 800 / 60 000 B with Story 6.6's accumulator) plus 50 B (Schnorr), 114 B (`bls-min-sig`) or 66 B (`bls-min-pk`) per node of `MAX_NODES` (`SNAKE_CHAIN_LENGTH_MAX` 500, `MAX_BLOCKS` 600, `MAX_BRANCH_COUNT` 40, `MAX_BLOCK_UTXO_OUTPUT` 256); the per-node cost is the node-id-indexed arrays (`NodeInfo`, the active-set counter and `accumulated_vote`). The default 1000-node cap already consumes most of the RP2040 budget, so caps an order of magnitude larger (for example a city-scale payment network) exceed RP2040 SRAM and require an MCU with substantially more RAM.
 
