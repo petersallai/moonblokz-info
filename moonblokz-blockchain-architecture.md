@@ -727,7 +727,7 @@ t_accept:              u64,    // 8 B   local acceptance time of the active head
 next_obligation:       Option<TailObligation>, // 1 B  the next block's FR48 obligation; None = not computed (DEC-448)
 ```
 
-`t_accept` and `next_obligation` are recorded at the roots that carry `now` (`receive_block`, `on_tick`, `initialize_from_storage`, genesis) when the active head (index and hash) changed during the call; the obligation depends only on the head, so FR45 creation, its intake hint and its deadline read one exact value (DEC-448, DEC-450).
+`t_accept` and `next_obligation` are recorded at the end of every state-changing root that carries `now` (`receive_block`, `receive_transaction`, `receive_support`, `on_tick`, `initialize_from_storage`; `api/creation.rs` `settle_call`) when the active head (index and hash) changed during the call. `t_accept` is also recorded when none is yet (`u64::MAX`; `process_genesis` carries no time, so a founder's first call after its genesis records it), and `next_obligation` is computed again after a failed computation (`None`; at most one read per call, an event-driven retry). The obligation depends only on the head, so FR45 creation, its intake hint and its deadline read one exact value (DEC-448, DEC-450).
 
 `circulating_currency` is the exact running total behind the subgroup seeds and chain-info identifier 2, exposed as `min(total, u64::MAX)` (DEC-387). The per-block step adds one byte-level delta (DEC-384) in complete projections only; every Ready entry recounts it in the active set's window walk (DEC-385); below the live position it is walked down per evaluation (DEC-386).
 
