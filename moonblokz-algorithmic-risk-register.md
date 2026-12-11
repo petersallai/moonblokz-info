@@ -318,6 +318,7 @@ The §16 facts this section listed as not yet assessed were assessed on 2026-10-
 - [`moonblokz-blockchain-algorithm-summary.md`](./moonblokz-blockchain-algorithm-summary.md) — the rule statement every row cites as `§n`, including the §16 facts evaluated here.
 - [`moonblokz-blockchain-prd.md`](./moonblokz-blockchain-prd.md) — authoritative wording of every cited FR; a treatment changes the PRD only through a decision.
 - [`moonblokz-decision-register.md`](./moonblokz-decision-register.md) — the `O-` and `DEC-` rows that carry treatment decisions and owner stories.
+- [`moonblokz-blockchain-security-model.md`](./moonblokz-blockchain-security-model.md) — the guarantees these risks bound, with their conditions and verification state.
 - [`moonblokz-open-gaps-register.md`](./moonblokz-open-gaps-register.md) — specification gaps and accepted limitations that several risks depend on.
 - [`blockchain-adrs/ADR-015-approval-subgroup-selection.md`](./blockchain-adrs/ADR-015-approval-subgroup-selection.md) — subgroup rule and rejected alternatives behind AR-006 to AR-008 and AR-013.
 - [`moonblokz-blockchain-concept.md`](./moonblokz-blockchain-concept.md) — §Security Framing, the source of the threat-model boundary.
