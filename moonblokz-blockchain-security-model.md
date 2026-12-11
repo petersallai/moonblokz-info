@@ -16,7 +16,7 @@ Each holds for every honest node whatever the timing, the partitions or the adve
 
 **Local finality.** A confirmation reported `final` (FR40: at least `H` deep and not disputed) stays on the node's active chain while the node stays Ready. It also survives a restart that resumes Ready on the node's own store.
 - In Ready, a switch reaches at most `D ≥ S_head − H + 1` (FR58, I-48), and a branch diverging at or below `S_head − H` is reclaimed (DEC-208).
-- At a restart, FR59 rebuilds the tree from the node's own store, and FR2 ranks the candidates of that tree by the FR21 order (DEC-464). Every candidate diverges above the old `S_head − H`, so no `final` block is rewound.
+- At a restart, FR59 rebuilds the tree from the node's own store, and FR2 ranks the candidates of that tree by the FR21 order (DEC-464). Every candidate diverges above the old `S_head − H`, because a branch is reclaimed by the step that moves it out of the bound, so no `final` block is rewound. Whether a crash between that step and its reclaim can leave a deeper branch in the store is open; the formal model checks it (§4).
 - Exception: if the restart does not resume Ready on the node's own chain (the store no longer qualifies under FR2, or the FR3 pass over it fails), the node acquires like a joiner, and its earlier `final` confirmations carry no guarantee.
 - Finality is node-local. Under a permanent fork, nodes on different sides hold different `final` histories (summary §16.18).
 
@@ -83,7 +83,7 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 - **First scope:**
   - the block tree with Stored / Connected / Active statuses;
   - FR2 (DEC-464), the FR21 order, the FR22 triggers, the FR58 bound and its reclaim;
-  - the FR59 restart and the twin hold (FR70–FR72).
+  - the FR59 restart, including a crash between a head extension and its reclaim, and the twin hold (FR70–FR72).
 - **Abstractions:** block values are abstract numbers, an approval is an abstract event, and the radio delays, drops and duplicates arbitrarily. Signatures are unforgeable creator identities.
 - **Sizes:** 3–4 nodes, one adversary, `W = 6`, `H = 3`.
 - **Calibration:** with FR2's rule before DEC-464, the model must reproduce AR-029 as a counterexample.
