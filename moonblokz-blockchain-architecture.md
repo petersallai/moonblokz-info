@@ -170,7 +170,7 @@ For every on-chain wire-format payload (Block, Transaction, … ) `moonblokz-cha
 | `BlockView<'_>` | Borrow into existing bytes (radio buffer / a caller's read buffer / storage page) | bound to source | ~16 B (pointer + len) |
 | `BlockBuilder` | Mutation surface for block construction (FR45 creator) | scope of construction | ~2 KB internal buffer |
 
-Outcomes stay small and carry no owned block: a created block is referenced by `CreatedBlock { idx, hash }` and the node runtime reads it into its own buffer through `created_block`, which returns a `BlockView<'_>` into that buffer (DEC-447); no blockchain-owned emit buffer exists.
+Outcomes stay small and carry no owned block: a created or pacing-released block is referenced by `StoredBlock { idx, hash }` and the node runtime reads it into its own buffer through `stored_block`, which returns a `BlockView<'_>` into that buffer (DEC-447, DEC-457); no blockchain-owned emit buffer exists.
 
 Support messages are off-chain and have no chain-types type: the inbound `SupportView<'a>` and the outbound `SupportMessage` are the blockchain's own, in `approval.rs` (DEC-229, DEC-215; §3.1, §3.2).
 
@@ -186,6 +186,7 @@ graph TB
     Dedupe["support-dedupe<br/>FR26 relay-dedupe salt (first 8 bytes)"]
     Redis["redissemination<br/>FR13 choice stream (Blockchain)"]
     Exchange["exchange<br/>FR43 responder stream (Story 10.4)"]
+    Replenish["replenishment<br/>FR46 request jitter (Blockchain)"]
 
     Key -->|"node_seed(): SHA-256(node-seed/v1 ‖ key ‖ entropy)"| Seed
     Rosc --> Seed
@@ -194,6 +195,7 @@ graph TB
     Seed -->|"derive_subseed(label)"| Dedupe
     Seed -->|"derive_subseed(label)"| Redis
     Seed -->|"derive_subseed(label)"| Exchange
+    Seed -->|"derive_subseed(label)"| Replenish
 ```
 
 The blockchain takes one 32-byte construction seed, `node_seed`, as a parameter of `Blockchain::init` and stores no root (DEC-377). Every randomized consumer owns its own stream (DEC-310's principle), seeded from `derive_subseed(&node_seed, label) = SHA-256("MoonBlokz/subseed/v1" ‖ node_seed ‖ label)` through the linked `calculate_hash`. The derivation is one-way and domain-separated: Xoshiro's state is recoverable in principle from enough observed draws, and eviction and FR13 choices are observable, so a recovered stream must reveal neither the seed nor a sibling — the secret FR26 salt included. A Xoshiro256PlusPlus stream is seeded `from_seed` with the full 256-bit sub-seed. No stream is reseeded at a DEC-205 re-entry.
@@ -204,6 +206,7 @@ The blockchain takes one 32-byte construction seed, `node_seed`, as a parameter 
 | `support-dedupe` | FR26 relay-dedupe salt, the sub-seed's first 8 bytes (DEC-230) | `SupportDedupe` |
 | `redissemination` | FR13 re-dissemination choice (DEC-310, DEC-376) | `Blockchain`, a 32 B Xoshiro256PlusPlus |
 | `exchange` | FR43 exchange responder | Story 10.4 |
+| `replenishment` | FR46 replenishment request: the uniform `[0, ID 22]` delay of the first request after each drop below the threshold (DEC-461) | `Blockchain`, an 8 B `SplitMix64` |
 
 A new randomized consumer adds a label here. **Never seeded**, because consensus or reproducibility depends on them: the ADR-015 approval subgroup (chain-derived, DEC-192), FR38 creator order, FR50 replay order (DEC-201 dropped its `replay` sub-seed), FR45 assembly order, FR19 parent-recovery selection, and signing (BIP-340 with zero auxiliary randomness, DEC-235; BLS is deterministic).
 
@@ -318,8 +321,11 @@ impl<...> Blockchain<...> {
 
     // === Tick (1) ===
     pub fn on_tick(&mut self, now: u64) -> CallResult<TickOutcome>;
-    // Read-only accessor of SendCreatedBlock's block (DEC-447): None when the slot no longer holds that hash
-    pub fn created_block<'b>(&self, created: &CreatedBlock, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Option<BlockView<'b>>;
+    // Read-only accessor of the block SendCreatedBlock / RelayReleasedBlock names (DEC-447, DEC-457): None when the slot no longer holds that hash
+    pub fn stored_block<'b>(&self, stored: &StoredBlock, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Option<BlockView<'b>>;
+    // SendMempoolReplenishmentRequest's content (FR46, DEC-461): the hash_crc32 values of the includable set at the next
+    // sequence in FR45 order, at most min(out.len(), REPLENISHMENT_SNAPSHOT_MAX); the count written; empty outside Ready
+    pub fn replenishment_snapshot(&self, out: &mut [u32]) -> usize;
 
     // === Read-only (13) — no NextCall ===
     // Each query returns a `Result` so the FR1 / FR42 not-ready case stays distinct
@@ -357,15 +363,17 @@ pub enum ReceiveBlockOutcome {
     AcceptedSilently,                                                 // FR16 storage-only
     AcceptedAndSendSupport(SupportMessage),                           // FR12 deviance support (Story 6.4) — owned, no lifetime (DEC-215)
     AcceptedAndSendReDisseminatedTx([u8; 32]),                        // FR13 addendum (Story 7.5): the chosen entry's hash, bytes via mempool_transaction (DEC-316, DEC-378)
+    Deferred { remaining_wait_time_ms: u64 },                         // FR9 pacing (Story 8.4): judged, stored, held; the tick releases it (DEC-455, DEC-456); the wait is information (DEC-036)
     // FR19 parent-recovery is NOT a ReceiveBlockOutcome (revised 2026-07-12,
     // Story 4.4): it is scheduler-driven, not a reaction to the just-received
     // block — it is emitted from on_tick as TickOutcome::SendParentRecoveryRequest,
     // gated by the FR46 global cooldown, and the receiving block only schedules
     // the tick (NextCall::At). Keeping it off receive_block also avoids the radio
     // immediately relaying + emitting a recovery request in the same receive step
-    // (send-side contention). The support / re-dissemination / new-block variants
-    // (FR10 response components) ARE receive-driven and correctly stay here; block
-    // relay itself is the radio layer's (FR61).
+    // (send-side contention). The support and re-dissemination variants (FR10
+    // response components) ARE receive-driven and stay here; a created or
+    // pacing-released block is a tick outcome (DEC-406, DEC-456); relay of an
+    // accepted block itself is the radio layer's (FR61).
     // ... one per FR-defined effect, exactly one variant per call
 }
 
@@ -375,12 +383,14 @@ pub enum ReceiveSupportOutcome {                                   // FR26 (Stor
 }
 
 // Similar for ReceiveTransactionOutcome, InitOutcome.
-// TickOutcome carries the scheduler-driven effects: today
-// SendParentRecoveryRequest(ParentRecoveryRequest) (FR19, Story 4.4) and
-// SendCreatedBlock(CreatedBlock) (FR45, Story 8.3; creation is never an intake
-// outcome, DEC-406; a reference to the stored block, DEC-447). Story 8.4 owns the
-// full variant set and the one-per-call precedence (DEC-409): a support (8.5),
-// the replenishment request and the FR9 pacing release (DEC-410, DEC-443).
+// TickOutcome (§3.6) carries the time-driven effects, one per call in this
+// precedence (DEC-409, DEC-458): (1) RelayReleasedBlock(StoredBlock), the FR9
+// pacing release; (2) SendCreatedBlock(StoredBlock), every created block kind
+// (creation is never an intake outcome, DEC-406; a reference to the stored
+// block, DEC-447, DEC-457); (3) a support (Story 8.5); (4)
+// SendParentRecoveryRequest(ParentRecoveryRequest) (FR19, Story 4.4); (5)
+// SendMempoolReplenishmentRequest (FR46, no payload, DEC-461). Every behaviour
+// due but not taken returns NextCall::At(now).
 // (Genesis Block #1 is no longer a tick effect — both genesis blocks are
 // produced by `process_genesis`; see §3.6 and decision row 19.)
 ```
@@ -459,7 +469,7 @@ impl<const MAX_NODES: usize> VoteEngine<MAX_NODES> {
 }
 ```
 
-**Query-surface revision (2026-07-04).** `top_creator` originally carried `(deadline_seq: u32, now: u64)` parameters reserved for Epic 8 grace-period progression; they were removed. Deadline handling is the blockchain module's concern (`scheduler.rs` / `creator.rs`, FR44–FR47): it queries `top_creator()` on every block and walks `creator_at_rank(rank)` as the grace-period admitted set expands. The vote crate stays a pure, time-independent projection over accumulated votes. The expected frequent Epic 8 call is `is_creator_within_rank(rank, node_id)` — a single O(MAX_NODES) early-exit membership test for the top-`rank` band (`rank` is the band size; `1` = top creator). Zero-vote nodes are ranked too — they form the ascending-id tail of the order — so the all-zero bootstrap state yields node 0 as top creator and `top_creator()` returns `None` only for the degenerate `MAX_NODES == 0` (2026-07-04). The single-slot top-creator cache was removed (2026-07-04): `top_creator()` is a pure uncached O(MAX_NODES) `&self` scan — block cadence is slow enough that caching a ~1000-element scan is not worth the interior-mutability (`Cell`) surface and its invalidation discipline. Hence no `cached_top_creator` field.
+**Query-surface revision (2026-07-04).** `top_creator` originally carried `(deadline_seq: u32, now: u64)` parameters reserved for Epic 8 grace-period progression; they were removed. Deadline handling is the blockchain module's concern (the FR46 registry and the FR44–FR47 logic in `api/` children, §6.7): it queries `top_creator()` on every block and walks `creator_at_rank(rank)` as the grace-period admitted set expands. The vote crate stays a pure, time-independent projection over accumulated votes. The expected frequent Epic 8 call is `is_creator_within_rank(rank, node_id)` — a single O(MAX_NODES) early-exit membership test for the top-`rank` band (`rank` is the band size; `1` = top creator). Zero-vote nodes are ranked too — they form the ascending-id tail of the order — so the all-zero bootstrap state yields node 0 as top creator and `top_creator()` returns `None` only for the degenerate `MAX_NODES == 0` (2026-07-04). The single-slot top-creator cache was removed (2026-07-04): `top_creator()` is a pure uncached O(MAX_NODES) `&self` scan — block cadence is slow enough that caching a ~1000-element scan is not worth the interior-mutability (`Cell`) surface and its invalidation discipline. Hence no `cached_top_creator` field.
 
 ### 3.5 Introspection (FR65)
 
@@ -507,12 +517,17 @@ pub struct GenesisBlocks {
 // TickOutcome — no genesis variant: both genesis blocks come from
 // `process_genesis`, not from a tick (see decision row 19).
 pub enum TickOutcome {
-    // Epic 8 adds its variants under Story 8.4's precedence rule (DEC-406, DEC-409, DEC-410)
+    // one per call, in the DEC-458 precedence: release, created block, support (8.5), parent recovery, replenishment
     Idle,                                              // no time-driven behavior fired
-    SendParentRecoveryRequest(ParentRecoveryRequest),  // FR19 — Story 4.4 (scheduler-driven)
-    SendCreatedBlock(CreatedBlock),                    // FR45 — Story 8.3; every created block kind (DEC-447)
+    RelayReleasedBlock(StoredBlock),                   // FR9 pacing release — Story 8.4 (DEC-456, DEC-457)
+    SendCreatedBlock(StoredBlock),                     // FR45 / FR27 — Story 8.3; every created block kind (DEC-447)
+    SendParentRecoveryRequest(ParentRecoveryRequest),  // FR19 / FR46 — Story 4.4
+    SendMempoolReplenishmentRequest,                   // FR46 — Story 8.4; content via `replenishment_snapshot` (DEC-461)
 }
-pub struct CreatedBlock { idx: u32, hash: [u8; 32] }  // the stored, promoted block; read through `created_block`
+pub struct StoredBlock { idx: u32, hash: [u8; 32] }   // the stored, promoted block; read through `stored_block`
+// REPLENISHMENT_SNAPSHOT_MAX = ⌊(MAX_PAYLOAD_SIZE − 2) / MIN_TRANSACTION_SIZE⌋, a public constant of the chain crate:
+// one block's worth of the smallest admissible transaction (a type-3 with one UTXO input and one balance output,
+// 35 + SIG = 99 / 83 / 131 B from the chain-types layout) — 19 / 22 / 14 on the 2015 tier (DEC-461)
 ```
 
 **Why separate bootstrap paths, not one mode enum:**
@@ -545,7 +560,6 @@ graph TB
 
     subgraph CoreOrch["Core orchestration"]
         Lifecycle["lifecycle.rs<br/>FR1-FR8, FR54, FR59"]
-        Scheduler["scheduler.rs<br/>NextCall + 5 conditional deadlines"]
     end
 
     subgraph BlocksAndChain["Blocks & chain state"]
@@ -576,7 +590,6 @@ graph TB
     PublicAPI --> Intake
     PublicAPI --> Queries
     PublicAPI --> Creator
-    PublicAPI --> Scheduler
     Intake --> StagedValidation
     Intake --> Blocks
     Intake --> ChainHeads
@@ -595,7 +608,7 @@ graph TB
     Queries --> AvailableUtxo
 ```
 
-`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `fact` (FR71 twin fact block), `redissemination` (FR15 / FR13; Story 7.5), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries); the outcome types are `outcomes`. Epic 8's FR44–FR47 logic reads private fields, so it goes into new `api/` children too; the top-level `creator.rs` and `scheduler.rs` keep only pure types and are removed if they stay empty (DEC-266; `emit_scratch.rs` was removed by Story 8.3, DEC-447). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
+`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `fact` (FR71 twin fact block), `redissemination` (FR15 / FR13; Story 7.5), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries); the outcome types are `outcomes`. Epic 8's FR44–FR47 logic reads private fields, so it goes into new `api/` children too; the top-level `creator.rs` keeps only pure types and is removed if it stays empty (DEC-266; `emit_scratch.rs` was removed by Story 8.3, DEC-447; Story 8.4 removes `scheduler.rs`, since the FR46 registry is computed, §6.7, DEC-454). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
 
 ### 4.2 Module-by-module summary
 
@@ -604,7 +617,6 @@ The full per-module breakdown (processes / data structures / relationships / API
 | Module | Primary FR | Owns / mutates |
 |---|---|---|
 | `lifecycle.rs` | FR1-FR8, FR54, FR59 | `lifecycle_phase: LifecyclePhase` (1 B on Blockchain) |
-| `scheduler.rs` | FR46 | `SchedulerState` (§6.7; a unit stub today) — pure state; the FR46 logic is `api/` methods (DEC-266, DEC-410), Story 8.4 |
 | `blocks.rs` | FR18 | `BlockTable { blocks: [BlockEntry; 600] }` (48 KB) |
 | `chain_heads.rs` | FR19 | `ChainHeadsTable { heads: [ChainHeadEntry; 40] }` (2.56 KB — Story 4.4, §6.3; 2.88 KB before Story 8.3, DEC-444) |
 | `snake_chain.rs` | FR48-FR53 | 2 u32 indices on Blockchain (8 B, §6.4); stateless tail-drop classification and binding |
@@ -773,24 +785,25 @@ pub(crate) struct EmitScratch {
 }
 ```
 
-The original sketch: outcome variants borrow `BlockView<'_>` from this buffer → outcome size ~16 B, not 2 KB owned. As built, no outcome borrows: `build_evidence_block` returns an owned `Block`, and the FR13 addendum carries a hash resolved through a read-only accessor (DEC-316). A created block is a `TickOutcome` only (DEC-406) and carries a reference to the stored block (written before broadcast, DEC-019), read by the node runtime through `created_block` into its own buffer (DEC-447): an owned `Block` measured +2 040 B on `on_tick`'s return slot in every caller, and a borrowed view would hold `&mut self` across the node runtime's send, the reason DEC-316 rejected one. `EmitScratch` is therefore not built.
+The original sketch: outcome variants borrow `BlockView<'_>` from this buffer → outcome size ~16 B, not 2 KB owned. As built, no outcome borrows: `build_evidence_block` returns an owned `Block`, and the FR13 addendum carries a hash resolved through a read-only accessor (DEC-316). A created block is a `TickOutcome` only (DEC-406) and carries a reference to the stored block (written before broadcast, DEC-019), read by the node runtime through `stored_block` into its own buffer (DEC-447, DEC-457): an owned `Block` measured +2 040 B on `on_tick`'s return slot in every caller, and a borrowed view would hold `&mut self` across the node runtime's send, the reason DEC-316 rejected one. `EmitScratch` is therefore not built.
 
-### 6.7 `SchedulerState` — the FR46 deadlines (sketch; fields settled by Stories 8.4 / 8.5)
+### 6.7 The FR46 deadline registry — computed (DEC-454)
 
-```rust
-pub(crate) struct SchedulerState {
-    next_block_creation_deadline_ms:    Option<u64>,  // FR45 (b) — local (DEC-407)
-    next_grace_period_expiry_ms:        Option<u64>,  // FR47 — local: t_exp + window + (k − 1) · step (DEC-186, DEC-203, DEC-407)
-    next_parent_recovery_tick_ms:       Option<u64>,  // FR19/FR46 — local
-    next_replenishment_tick_ms:         Option<u64>,  // FR43/FR46 — local
-    next_replay_insertion_ms:           Option<u64>,  // FR29/FR46 — local, deviation branch (DEC-243, Story 8.4)
-    next_pacing_release_ms:             Option<u64>,  // FR9/FR46 — local, a held block's release (DEC-410)
-    last_parent_request_emit_timestamp: u64,          // built as a `Blockchain` field (Story 4.4)
-    // + the grace origin's event times (t_first, t_fill; t_accept is a Blockchain field, §6.4, DEC-444) and the expiry count k (DEC-407)
-}
-```
+The registry is the one `next_call` function every state-changing call returns: the earliest of one term per behaviour, each computed at the call from event-time state and configuration. The `SchedulerState` sketch, a stored `Option<u64>` copy per deadline, is not built.
 
-**Every deadline is local (DEC-407, replacing the earlier "network-wide-consistent" invariant).** Nodes share no clock epoch (§1.5), so no deadline can be computed identically on all nodes. The grace origin is DEC-186's `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, where `t_accept`, `t_first` and `t_fill` are recorded by the scheduler when each event happens — no per-block field; grace admission gates only local creation and support, never validity (DEC-183, I-10). What ends or restarts the schedule for a position is open (O-050, Story 8.5). FR46 tracks six behaviours: the five above plus the FR9 pacing release (DEC-410); twin retries use the grace deadline anchored at the fact block's acceptance (DEC-282). The FR29 replay-insertion deadline is the last emission time on the proposer's deviation branch plus the insertion delay; it is FR46's fifth deadline, owned by Story 8.4, not accumulator state (DEC-243).
+| Term | Instant | Inputs | Story |
+|---|---|---|---|
+| Parent recovery (FR19, FR46) | the later of the earliest Stored head's per-head eligibility and the global cooldown's end | `chain_heads`' `last_request_timestamp`, `last_parent_request_emit_timestamp` | 4.4 |
+| Creation (FR45) | `At(now)` on the trigger (a) RAM bound, else `t_accept + ID 1`, behind the creation gate | `t_accept`, `next_obligation`, the mempool (DEC-450, DEC-452) | 8.3 |
+| FR9 pacing release | `t_accept + ID 1` while the active head has a pace-held Stored child (payload type and length from `BlockEntry`) | the block table, `t_accept` (DEC-456) | 8.4 |
+| Approval evidence (FR27, FR29) | `At(now)` while the run is live, its package complete and `approval_step` returns `Evidence` | the accumulator, the obligation of the run's tip (DEC-459) | 8.4 |
+| Mempool replenishment (FR46) | `replenishment_at`, while Ready and below FR45 trigger (a)'s bound | `replenishment_at`, the mempool (DEC-461) | 8.4 |
+| Grace expiry (FR47) | `t_exp + grace_period_window_ms + (k − 1) · grace_period_step_ms` | the grace origin's event times, the expiry count `k` (DEC-186, DEC-203) | 8.5 |
+| FR29 replay insertion | the run's last emission time + `deviation_replay_insertion_delay_ms` | the run's `last_emit_ms` (DEC-243) | 9.2 (DEC-459) |
+
+One "when is it due" function per behaviour is read by `next_call` (the returned instant) and by `on_tick` (due when that instant is not after `now`), so the two never diverge; `on_tick` emits one outcome in the DEC-458 precedence (§3.6) and returns the rest through `NextCall::At(now)`. The registry's only new persistent state is `replenishment_at: u64` (8 B, `u64::MAX` = no request scheduled) and the `replenishment` jitter stream, a `SplitMix64` (8 B, §2.3) (DEC-461); `last_parent_request_emit_timestamp` (Story 4.4) and `t_accept` (§6.4, DEC-444) are `Blockchain` fields kept for their own rules. The release term scans the block table for children of the head, O(`MAX_BLOCKS`), as `best_stored_child` does.
+
+**Every deadline is local (DEC-407, replacing the earlier "network-wide-consistent" invariant).** Nodes share no clock epoch (§1.5), so no deadline can be computed identically on all nodes. The grace origin is DEC-186's `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, where `t_accept`, `t_first` and `t_fill` are recorded when each event happens — no per-block field; grace admission gates only local creation and support, never validity (DEC-183, I-10). What ends or restarts the schedule for a position is open (O-050, Story 8.5); twin retries use the grace deadline anchored at the fact block's acceptance (DEC-282).
 
 ### 6.8 Mempool internals (recap)
 
@@ -844,11 +857,11 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 | ApprovalAccumulator | 486 B + 50 × 64 B serialized multi-signatures (DEC-236), padded to 4 B | 3 688 |
 | lifecycle_phase | u8 | 1 |
 | Open deviation run (DEC-261) + re-entry flag (DEC-258) | u32 + bool | 5 |
-| SchedulerState | 5 × Option\<u64\> + u64 | 88 |
-| FR13 `redissemination` stream (Story 7.5; no stored root, DEC-377) + FR15 re-evaluation flag (DEC-371) | Xoshiro256PlusPlus + bool | 33 |
-| **Subtotal (Schnorr)** | | **~84 139** |
+| FR46 registry state: `last_parent_request_emit_timestamp` (Story 4.4) + `replenishment_at` (DEC-461); every deadline computed (DEC-454) | 2 × u64 | 16 |
+| FR13 `redissemination` stream (Story 7.5; no stored root, DEC-377) + FR15 re-evaluation flag (DEC-371) + FR46 `replenishment` stream (DEC-461) | Xoshiro256PlusPlus + bool + SplitMix64 | 41 |
+| **Subtotal (Schnorr)** | | **~84 075** |
 
-**Refreshed 2026-10-28.** Adds the DEC-185 active-set counter, the FR72 / DEC-184 exclusion markers, the circulating currency (DEC-192) and the DEC-189 requester LRU, and replaces the ApprovalAccumulator buffer with the DEC-195 per-support store: about +3.9 KB over the earlier ~95 KB. The marker and LRU sizes are estimates until Stories 6.13 and 10.4 fix them. **Refreshed 2026-10-29:** adds the DEC-198 non-conflict ring and the DEC-199 support-relay dedupe LRU, +1.7 KB. **Refreshed 2026-11-10:** `BlockEntry` 80 B (DEC-224, +2.4 KB) and the mempool's `u32` index (DEC-223, +1 KB in §7.3). Measured by Story 6.15 (`tools/footprint`, reference tier, against `main`): static RAM +2.4 KiB, flash +0.1 KiB, stack peaks unchanged; the mempool's +1 KB (32 B `Option<IndexEntry>`, measured with `size_of` on thumbv6m) shows once Epic 7 holds the mempool. **Refreshed 2026-11-11 (Story 6.4 ratification):** the active-set counter keeps the creator of the window tail for its next decrement (DEC-213) and the ring a monotone support floor `F` (DEC-219), +8 B; the ring is 208 B with 13 B entries or 256 B padded, which Story 6.4 measures. Measured by Story 6.4 (`tools/footprint`, reference tier, against `main`): static RAM +2216 B — the counter 2000 B and its tail creator 4 B, the packed ring 208 B and `F` 4 B — flash +1.7 KiB (53 248 B after the code-review fixes), `receive_block` stack 12.1 KB (+144 B; the evaluation's transient 1 KB returning-creator flags lie off the deepest path), `initialize_from_storage` 15.9 KB (+32 B), the `process_genesis` peak unchanged at 19.2 KB. **Refreshed 2026-11-13 (Story 6.5 ratification):** the support-relay dedupe is a FIFO with a 1 B cursor (DEC-231), +1 B. Measured by Story 6.5 (`tools/footprint`, reference tier, against `main`): static RAM +1 536 B (103 432 → 104 968 B; the cursor falls into padding), flash +3.3 KB with `receive_support` linked (it pulls in the multi-signature verification), `receive_support` stack 3 920 B, the `process_genesis` peak unchanged at 19 264 B. The flash growth, about ten times the story's estimate, was accepted by the Project Lead at the 6.5 code review (2026-11-13): FR26 (ii) needs the multi-signature verification, and Stories 6.6 / 6.7 use it anyway. The code review added the 8 B dedupe salt (DEC-230). **Refreshed 2026-11-17 (Story 6.6 ratification):** the `ApprovalAccumulator` keeps the ranked subgroup and the serialized supports (DEC-236), ~3 686 B instead of ~3 400 B, and `SchedulerState` gains the FR29 replay-insertion deadline (DEC-243, Story 8.4), +16 B. Measured by Story 6.6 (footprint probe, against `main`): static RAM +3 688 B (104 832 → 108 520 B), the accumulator alone; flash 66 676 → 67 844 B; every root within +24 B, the `process_genesis` peak unchanged (§8); the Schnorr margin drops to 4 381 B (§7.3) and the BLS profiles are re-fitted (§12.2). **Refreshed 2026-11-19 (Story 6.7):** `active_open_run` (4 B, DEC-261) and the `reentry_due` flag (1 B, DEC-258). Measured by Story 6.7 (footprint probe, against `main`): static RAM +8 B (108 520 → 108 528 B); flash 67 956 → 76 080 B (+8 124 B); the inline approval evidence check makes the FR3 pass the `bls-min-sig` stack peak, so its Core 1 grows to 57 KiB and its profile re-fits to 258 nodes (§8, §12.2, DEC-263); Schnorr margin 4 373 B. **Refreshed 2026-11-27 (Story 7.2 ratification):** the DEC-184 exclusion markers (~125 B here) become the DEC-337 late-node hold, a per-node `u8` count in `VoteEngine` beside `accumulated_vote` (DEC-338): `MAX_NODES` B (1 000 / 258 / 211 B on the reference profiles), built and measured by Story 7.7.
+**Refreshed 2026-10-28.** Adds the DEC-185 active-set counter, the FR72 / DEC-184 exclusion markers, the circulating currency (DEC-192) and the DEC-189 requester LRU, and replaces the ApprovalAccumulator buffer with the DEC-195 per-support store: about +3.9 KB over the earlier ~95 KB. The marker and LRU sizes are estimates until Stories 6.13 and 10.4 fix them. **Refreshed 2026-10-29:** adds the DEC-198 non-conflict ring and the DEC-199 support-relay dedupe LRU, +1.7 KB. **Refreshed 2026-11-10:** `BlockEntry` 80 B (DEC-224, +2.4 KB) and the mempool's `u32` index (DEC-223, +1 KB in §7.3). Measured by Story 6.15 (`tools/footprint`, reference tier, against `main`): static RAM +2.4 KiB, flash +0.1 KiB, stack peaks unchanged; the mempool's +1 KB (32 B `Option<IndexEntry>`, measured with `size_of` on thumbv6m) shows once Epic 7 holds the mempool. **Refreshed 2026-11-11 (Story 6.4 ratification):** the active-set counter keeps the creator of the window tail for its next decrement (DEC-213) and the ring a monotone support floor `F` (DEC-219), +8 B; the ring is 208 B with 13 B entries or 256 B padded, which Story 6.4 measures. Measured by Story 6.4 (`tools/footprint`, reference tier, against `main`): static RAM +2216 B — the counter 2000 B and its tail creator 4 B, the packed ring 208 B and `F` 4 B — flash +1.7 KiB (53 248 B after the code-review fixes), `receive_block` stack 12.1 KB (+144 B; the evaluation's transient 1 KB returning-creator flags lie off the deepest path), `initialize_from_storage` 15.9 KB (+32 B), the `process_genesis` peak unchanged at 19.2 KB. **Refreshed 2026-11-13 (Story 6.5 ratification):** the support-relay dedupe is a FIFO with a 1 B cursor (DEC-231), +1 B. Measured by Story 6.5 (`tools/footprint`, reference tier, against `main`): static RAM +1 536 B (103 432 → 104 968 B; the cursor falls into padding), flash +3.3 KB with `receive_support` linked (it pulls in the multi-signature verification), `receive_support` stack 3 920 B, the `process_genesis` peak unchanged at 19 264 B. The flash growth, about ten times the story's estimate, was accepted by the Project Lead at the 6.5 code review (2026-11-13): FR26 (ii) needs the multi-signature verification, and Stories 6.6 / 6.7 use it anyway. The code review added the 8 B dedupe salt (DEC-230). **Refreshed 2026-11-17 (Story 6.6 ratification):** the `ApprovalAccumulator` keeps the ranked subgroup and the serialized supports (DEC-236), ~3 686 B instead of ~3 400 B, and `SchedulerState` gains the FR29 replay-insertion deadline (DEC-243, Story 8.4), +16 B. Measured by Story 6.6 (footprint probe, against `main`): static RAM +3 688 B (104 832 → 108 520 B), the accumulator alone; flash 66 676 → 67 844 B; every root within +24 B, the `process_genesis` peak unchanged (§8); the Schnorr margin drops to 4 381 B (§7.3) and the BLS profiles are re-fitted (§12.2). **Refreshed 2026-11-19 (Story 6.7):** `active_open_run` (4 B, DEC-261) and the `reentry_due` flag (1 B, DEC-258). Measured by Story 6.7 (footprint probe, against `main`): static RAM +8 B (108 520 → 108 528 B); flash 67 956 → 76 080 B (+8 124 B); the inline approval evidence check makes the FR3 pass the `bls-min-sig` stack peak, so its Core 1 grows to 57 KiB and its profile re-fits to 258 nodes (§8, §12.2, DEC-263); Schnorr margin 4 373 B. **Refreshed 2026-11-27 (Story 7.2 ratification):** the DEC-184 exclusion markers (~125 B here) become the DEC-337 late-node hold, a per-node `u8` count in `VoteEngine` beside `accumulated_vote` (DEC-338): `MAX_NODES` B (1 000 / 258 / 211 B on the reference profiles), built and measured by Story 7.7. **Refreshed 2026-12-06 (Story 8.4 ratification):** the `SchedulerState` sketch (88 B) is not built — the FR46 deadlines are computed (DEC-454) — and the registry adds `replenishment_at` and the `replenishment` stream, 16 B (DEC-461): −64 B against the sketch.
 
 ### 7.2 Chain-lib subtotal — BLS — ~148 KB
 
@@ -861,8 +874,8 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 | ChainHeadsTable | 40 × 64 B (72 B before DEC-444) | 2 560 |
 | snake_chain fields | 8 | 8 |
 | ApprovalAccumulator | 486 B + 50 × 48 B serialized multi-signatures (DEC-236; 5 286 B with `bls-min-pk`) | ~2 886 |
-| lifecycle + scheduler + PRNG (no `EmitScratch`, DEC-447) | ~97 | 97 |
-| **Subtotal (BLS)** | | **~147 307** |
+| lifecycle + FR46 registry state + PRNG streams (no `EmitScratch`, DEC-447; no `SchedulerState`, DEC-454): 1 + 16 + 41 B as in §7.1 | ~58 | 58 |
+| **Subtotal (BLS)** | | **~147 268** |
 
 **Per BLS variant:** this column is `bls-min-sig` (96 B keys) at 1 000 nodes; `bls-min-pk` keys are 48 B. Measured in Story 6.17 (footprint probe): the blockchain's static RAM, its `VoteEngine` included, is about 54 800 B plus 50 / 114 / 66 B per node (Schnorr / `bls-min-sig` / `bls-min-pk`); Story 6.6's accumulator raises the fixed part to about 58 500 / 57 800 / 60 000 B. No BLS variant fits 264 KB at 1 000 nodes; the RP2040 profiles are in §12.2 (DEC-254).
 
@@ -935,7 +948,7 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after
 ### 9.2 Selected coverage highlights
 
 - **FR9 Tier 1/2/3** → `staged_validation.rs` with crypto handle through `bc.crypto.verify`
-- **FR19 chain_heads** → `chain_heads.rs` + `scheduler.next_parent_recovery_tick_ms`
+- **FR19 chain_heads** → `chain_heads.rs` + the FR46 registry's parent-recovery term (§6.7)
 - **FR23 chain-switch** → `Blockchain::switch_toward` in `api/switch.rs` (backward + forward walk; DEC-153, DEC-171), its admission rule in `reconciliation::switch_admitted`
 - **FR45 block creation** → the FR45 assembly in an `api/` child, reached from `on_tick` only (DEC-406; the signature through `BlockBuilder::build_signed` inside blockchain)
 - **FR50 balance replay coverage** → `node_info.seed_source_idx` per-node SoA projection
@@ -1116,7 +1129,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
 | 10 | `tail_or_connection_idx` overlaid in ChainHeadEntry | State-dependent semantics; saves 480 B / 40 entries |
 | 11 | NodeInfo SoA layout | Saves ~4 KB padding vs. AoS; consistent with vote crate |
 | 12 | Lifecycle phase as 1-byte field directly on Blockchain | No separate LifecycleState struct (single field doesn't justify it) |
-| 13 | SchedulerState conditional deadlines as `Option<u64>` (four; the FR29 replay insertion is the fifth since DEC-243) | FR46 explicit "not scheduled" states; `filter_map(min)` for NextCall |
+| 13 | ~~SchedulerState conditional deadlines as `Option<u64>`~~ **Superseded by DEC-454 (2026-12-06):** the FR46 deadlines are computed at each call from event-time state and configuration, none stored (§6.7) | Every deadline is a function of values the module keeps for other reasons (DEC-139 rule 3); "not scheduled" is a term that returns no instant, and the earliest term is the `NextCall` |
 | 14 | Block-creation + grace-period deadlines network-wide-consistent | *Superseded by DEC-407 (2026-12-01):* every deadline is local; the grace origin is DEC-186's local `t_exp`, and grace admission never affects validity (DEC-183) |
 | 15 | `moonblokz-configuration` (+ `moonblokz-vm`) as separate crates | FR56 mini-VM capability doesn't belong in core blockchain; designed in the [Configuration Module Specification](./moonblokz-configuration-specification.md) |
 | 16 | Chain-lib hosting task gets the Core 1 stack, sized per scheme: 32 KiB Schnorr (was 6 KB, then 24 KB), 57 KiB `bls-min-sig` (49 KiB until Story 6.7), 70 KiB `bls-min-pk`; since Story 12.1 it runs on Core 0's main stack, gated at 1.25 × the node-ELF peak (DEC-289) | §8 measured peaks: `process_genesis`, with `bls-min-sig` the FR3 pass since Story 6.7 (DEC-137, DEC-254, DEC-263) |
