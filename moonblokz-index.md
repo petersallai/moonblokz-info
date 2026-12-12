@@ -19,6 +19,7 @@ If you already know your topic, use this table to jump straight to the relevant 
 | Blockchain behavior — block-tree, branching, `snake_chain`, phases, queries | [Blockchain Operating Model](./moonblokz-blockchain-operating-model.md), [Blockchain Concept](./moonblokz-blockchain-concept.md), [Blockchain Algorithm](./moonblokz-blockchain-algorythm.md), [Blockchain Implementation](./moonblokz-blockchain-implementation.md) |
 | Blockchain Algorithm Summary — compact, implementation-free statement of the consensus and ledger rules with math notation, for attack and weakness analysis | [Blockchain Algorithm Summary](./moonblokz-blockchain-algorithm-summary.md) (consolidation, the PRD wins) |
 | Algorithmic risks — ranked consensus and ledger weaknesses, candidate treatments, sprint backlog source | [Algorithmic Risk Register](./moonblokz-algorithmic-risk-register.md) (assessment; the PRD wins) |
+| Security guarantees — what the consensus guarantees, under which assumptions, and how each is verified | [Blockchain Security Model](./moonblokz-blockchain-security-model.md) (derived; the PRD wins) |
 | Cryptography — signatures, aggregation, Schnorr/BLS backends | [Crypto Concept](./moonblokz-crypto-concept.md), [Crypto Algorithm](./moonblokz-crypto-algorythm.md), [Crypto Implementation](./moonblokz-crypto-implementation.md) |
 | Radio mesh — connection matrix, echo mapping, relaying, packetization | [Radio Concept](./moonblokz-radio-concept.md), [Radio Algorithm](./moonblokz-radio-algorythm.md), [Radio Implementation](./moonblokz-radio-implementation.md) |
 | Simulation, historical replay, desktop validation | [Simulator Concept](./moonblokz-simulator-concept.md), [Simulator Algorithm](./moonblokz-simulator-algorythm.md), [Simulator Implementation](./moonblokz-simulator-implementation.md) |
@@ -74,6 +75,12 @@ This document explains:
 - and the open specification gaps and security-relevant facts, stated without evaluation.
 
 It is explicitly **not authoritative**: the [Blockchain PRD](./moonblokz-blockchain-prd.md) wins on any divergence, and every rule carries its source tag. Use it as the single context file for security, attack-surface or weakness analysis of the algorithm; use the [Blockchain Algorithm Model](./moonblokz-blockchain-algorythm.md) for full detail.
+
+### [MoonBlokz Blockchain Security Model](./moonblokz-blockchain-security-model.md)
+
+The consensus guarantees in two layers: node-local guarantees that hold for every honest node (local finality, ledger validity, equivocation accountability) and cross-node properties that hold under stated conditions (convergence, creator share, liveness, approval safety).
+
+This document explains the assumptions (cryptography, clocks, network, adversary, storage), each guarantee with the rules it rests on and its exceptions, the approval-capture probabilities, and how each guarantee is established — by construction, by the Quint formal model, by analysis or by the radio simulator. It is derived, not authoritative: the [Blockchain PRD](./moonblokz-blockchain-prd.md) wins on any divergence. Use it to state what MoonBlokz promises and to scope the formal model.
 
 ### [MoonBlokz Algorithmic Risk Register](./moonblokz-algorithmic-risk-register.md)
 
@@ -612,6 +619,8 @@ Use this file when you need a quick orientation to the current public web presen
 > **Cross-cutting reference (not part of the linear flow):** Consult [MoonBlokz Blockchain Algorithm Summary](./moonblokz-blockchain-algorithm-summary.md) when you need the whole blockchain algorithm in one compact file, for example as context for a security or weakness analysis.
 
 > **Cross-cutting reference (not part of the linear flow):** Consult [MoonBlokz Open Gaps Register](./moonblokz-open-gaps-register.md) when planning around unresolved deployment constraints, telemetry docs-vs-code drift, UTXO saturation behavior, or post-MVP recovery questions.
+
+> **Cross-cutting reference (not part of the linear flow):** Consult [MoonBlokz Blockchain Security Model](./moonblokz-blockchain-security-model.md) when stating what the consensus guarantees, or before scoping a formal-model or simulator check.
 
 > **Cross-cutting reference (not part of the linear flow):** Consult [MoonBlokz Algorithmic Risk Register](./moonblokz-algorithmic-risk-register.md) when planning security or robustness work on the blockchain algorithm, or before changing a rule or default that a listed risk depends on.
 
