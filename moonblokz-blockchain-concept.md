@@ -189,7 +189,7 @@ This means startup behavior is biased toward:
 
 This emphasis fits the intended environment. On unreliable radio, recovering enough shared active state quickly can matter more than reconstructing the entire historical tree perfectly.
 
-Concretely, the Collecting phase picks the qualifying segment with the highest tip sequence (lowest tip hash on ties). This is only a bootstrapping choice: once ready, branch value decides the authoritative chain and may switch away from it ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23).
+Concretely, the Collecting phase ranks the qualifying segments of one block tree by branch value, as a ready node would, and picks the highest tip sequence across trees (lowest tip hash on ties), since separate trees share no base for comparing values. Only that cross-tree choice is provisional: once ready, branch value decides the authoritative chain and may switch away from it, within the switch-depth bound ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR2, FR21–FR23, FR58).
 
 ## Staged Validation
 
