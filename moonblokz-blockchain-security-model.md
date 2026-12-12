@@ -33,6 +33,7 @@ The base is block #0 for a genesis-anchored chain. For a window-anchored join, t
 - An honest node never signs a second child of a parent (FR70, DEC-275), so the proof never implicates an honest node.
 - A twin fact block records the conflict and penalizes the creator (FR71, FR72; I-43, I-44).
 - The FR70 hold keeps a Ready node on its adopted twin only against a candidate whose first divergent block is that twin's twin. It is judged against the current active chain and keeps no conflict state (DEC-273, DEC-470). After a switch to a non-twin sibling that outranks the adopted twin, the held twin's branch can win by FR21 without a fact block; a restart, which does not know which twin came first, can do the same. No `final` block is lost, because twins lie within the switch bound, and the node held both twins, so their confirmations were reported disputed (FR40).
+- An approved fact block for the conflict lifts the hold whichever twin it proves, so with three or more twins a node on a third follows the approved side (DEC-474).
 - A divergence caused by a partition or by lost messages is attributable to no one.
 
 ## 3. Cross-node properties
@@ -45,7 +46,7 @@ None of these is a proven theorem yet; each states its condition and its current
 - it diverges from each node's active chain at `D ≥ S_head − H + 1` of that node;
 - no twin conflict between them is still unresolved (FR70 hold).
 
-It fails when a partition outlasts `W` blocks, or when both sides advance more than `H` blocks past their divergence point (AR-016, summary §16.14). Chain selection is path-dependent: the twin hold, trigger-only re-evaluation (FR22) and the bound measured from each node's own head. So "the same block set gives the same head" is not claimed. For example, a heavier branch the hold kept out stays unadopted after a switch to another sibling until its next trigger, usually its next block (DEC-470). DEC-464 closed one counterexample at restart (AR-029), DEC-467 another (AR-030).
+It fails when a partition outlasts `W` blocks, or when both sides advance more than `H` blocks past their divergence point (AR-016, summary §16.14). Chain selection is path-dependent: the twin hold, trigger-only re-evaluation (FR22) and the bound measured from each node's own head. So "the same block set gives the same head" is not claimed. For example, a heavier branch the hold kept out stays unadopted after a switch to another sibling until its next trigger, usually its next block (DEC-470). A twin round resolves a conflict when it is detected in time on both sides; it leaves a permanent split when one side runs past `s + H − 1` before it learns of the twin (DEC-475), or when a second conflict falls inside a round's frozen run (DEC-476). DEC-464 closed one counterexample at restart (AR-029), DEC-467 another (AR-030).
 
 **Creator share** (chain quality). The share of a window's blocks created by a coalition. No general bound is proven. The vote-model analyses bound the known strategies under the default parameters: vote concentration (AR-003), private branches (AR-020) and censorship capture (AR-022). Their residual is confirmations short of `final` (AR-020).
 
@@ -74,7 +75,7 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 |---|---|---|
 | Local finality | by construction (FR58 bound, DEC-208, DEC-154, DEC-467); unit tests; formal-model invariant | bound built; restart rule 9.7 (I-56); `final` reporting 10.1 (I-48); model: holds under DEC-467 (`moonblokz-model` #1), lost under DEC-464 |
 | Ledger validity | Tier 1–3 checks and the FR3 pass ([operating model §5](./moonblokz-blockchain-operating-model.md#5-invariant-catalog)); unit tests | built per the invariant catalog |
-| Equivocation accountability | FR70–FR72 checks; unit tests; formal-model invariant (the hold as specified, no `final` disputed) | detection, hold and fact-block validation built (6.12, 6.13); the twin run 8.6; model: holds (`moonblokz-model`, twin increment) |
+| Equivocation accountability | FR70–FR72 checks; unit tests; formal-model invariant (the hold as specified, no `final` disputed) | detection, hold and fact-block validation built (6.12, 6.13); the twin run and DEC-474 8.6; model: holds; DEC-277 holds for one conflict detected in time (`moonblokz-model`, twin-round increment) |
 | Convergence | formal model: temporal property under the connected-period fairness | planned (DEC-466) |
 | Creator share | vote-model analyses ([risk register](./moonblokz-algorithmic-risk-register.md#analysis-models)); radio simulator | estimates |
 | Liveness | analyses (AR-008, AR-021); radio simulator | estimates |
@@ -88,7 +89,7 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 - **Abstractions:** block values are abstract numbers, an approval is an abstract event, and the radio delays, drops and duplicates arbitrarily. Signatures are unforgeable creator identities.
 - **Sizes:** 3–4 nodes, one adversary, `W = 6`, `H = 3`.
 - **Calibration:** with FR2's rule before DEC-464, the model must reproduce AR-029 as a counterexample.
-- **First results (`blocktree.qnt`, one node):** AR-029 reproduced; DEC-464 loses a `final` block at a restart (AR-030); the head-mark rule (DEC-467) keeps finality and AR-029's fix in 900 000 random runs. With twins added, finality, AR-029's fix, the FR70 hold as specified and DEC-274 hold in 30 000 random runs and in every state up to 4 steps (Apalache); the two residuals of DEC-470 are observations, not violations. Other nodes are next.
+- **First results (`blocktree.qnt`, one node):** AR-029 reproduced; DEC-464 loses a `final` block at a restart (AR-030); the head-mark rule (DEC-467) keeps finality and AR-029's fix in 900 000 random runs. With twins added, finality, AR-029's fix, the FR70 hold as specified and DEC-274 hold in 30 000 random runs and in every state up to 4 steps (Apalache); the two residuals of DEC-470 are observations, not violations. With the twin round, DEC-277 (every unapproved side at most `s + H − 1`) holds for one conflict detected in time; three twins, late detection on one side and a second conflict inside a frozen run broke it, leading to DEC-474..476. Other nodes are next.
 - **Out of the model:** probabilistic properties and ledger arithmetic.
 - **Timing:** it runs before Story 8.6's create-story, so its findings can still shape the twin run and the fallback.
 
