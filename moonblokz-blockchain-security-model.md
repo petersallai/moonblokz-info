@@ -14,9 +14,9 @@ What the blockchain consensus guarantees, under which assumptions, and how each 
 
 Each holds for every honest node whatever the timing, the partitions or the adversary's share.
 
-**Local finality.** A confirmation reported `final` (FR40: at least `H` deep and not disputed) stays on the node's active chain while the node stays Ready. It also survives a restart that resumes Ready on the node's own store.
-- In Ready, a switch reaches at most `D ≥ S_head − H + 1` (FR58, I-48), and a branch diverging at or below `S_head − H` is reclaimed (DEC-208).
-- At a restart, FR59 rebuilds the tree from the node's own store, and FR2 ranks the candidates of that tree by the FR21 order (DEC-464). Every candidate diverges above the old `S_head − H`, because a branch is reclaimed by the step that moves it out of the bound, so no `final` block is rewound. Whether a crash between that step and its reclaim can leave a deeper branch in the store is open; the formal model checks it (§4).
+**Local finality.** A confirmation reported `final` (FR40: at least `H` deep, not disputed, on a chain at least `W` long, DEC-468) stays on the node's active chain while the node stays Ready. It also survives a restart that resumes Ready on the node's own store, once DEC-467 is built (Story 9.7); until then it does not (AR-030).
+- In Ready, a switch reaches at most `D ≥ S_head − H + 1` (FR58, I-48), and a branch diverging at or below `S_head − H` is reclaimed (DEC-208). Once the chain is matured, a switch target's tip is at least `S_head` (DEC-154), so `S_head` never falls and the bound never moves down.
+- At a restart, the rebuilt tree also holds branches Ready never adopted (heavier but shorter) and branches it reclaimed, whose bytes stay until their slots are reused. FR2 alone (DEC-464) can resume on one of them and lower `S_head` or rewind below the bound (AR-030). The head marks restore the old `S_head` as the marked top, the highest marked sequence: branches forking below the block `H` below the marked top are dropped, and only heads with a tip at least the marked top compete (DEC-467), so every candidate keeps every `final` block and the bound stays where it was.
 - Exception: if the restart does not resume Ready on the node's own chain (the store no longer qualifies under FR2, or the FR3 pass over it fails), the node acquires like a joiner, and its earlier `final` confirmations carry no guarantee.
 - Finality is node-local. Under a permanent fork, nodes on different sides hold different `final` histories (summary §16.18).
 
@@ -71,7 +71,7 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 
 | Guarantee or property | How it is established | State |
 |---|---|---|
-| Local finality | by construction (FR58 bound, DEC-208, DEC-464); unit tests; formal-model invariant | bound and restart built; `final` reporting 10.1 (I-48); model planned |
+| Local finality | by construction (FR58 bound, DEC-208, DEC-154, DEC-467); unit tests; formal-model invariant | bound built; restart rule 9.7 (I-56); `final` reporting 10.1 (I-48); model: holds under DEC-467 (`moonblokz-model` #1), lost under DEC-464 |
 | Ledger validity | Tier 1–3 checks and the FR3 pass ([operating model §5](./moonblokz-blockchain-operating-model.md#5-invariant-catalog)); unit tests | built per the invariant catalog |
 | Equivocation accountability | FR70–FR72 checks; unit tests | detection, hold and fact-block validation built (6.12, 6.13); the twin run 8.6 |
 | Convergence | formal model: temporal property under the connected-period fairness | planned (DEC-466) |
@@ -83,10 +83,11 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 - **First scope:**
   - the block tree with Stored / Connected / Active statuses;
   - FR2 (DEC-464), the FR21 order, the FR22 triggers, the FR58 bound and its reclaim;
-  - the FR59 restart, including a crash between a head extension and its reclaim, and the twin hold (FR70–FR72).
+  - the FR59 restart over a store that keeps deleted blocks until their slots are reused, and the twin hold (FR70–FR72).
 - **Abstractions:** block values are abstract numbers, an approval is an abstract event, and the radio delays, drops and duplicates arbitrarily. Signatures are unforgeable creator identities.
 - **Sizes:** 3–4 nodes, one adversary, `W = 6`, `H = 3`.
 - **Calibration:** with FR2's rule before DEC-464, the model must reproduce AR-029 as a counterexample.
+- **First results (`blocktree.qnt`, one node):** AR-029 reproduced; DEC-464 loses a `final` block at a restart (AR-030); the head-mark rule (DEC-467) keeps finality and AR-029's fix in 900 000 random runs. Twins and other nodes are next.
 - **Out of the model:** probabilistic properties and ledger arithmetic.
 - **Timing:** it runs before Story 8.6's create-story, so its findings can still shape the twin run and the fallback.
 
