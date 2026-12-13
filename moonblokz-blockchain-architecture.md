@@ -521,10 +521,11 @@ pub enum TickOutcome {
     Idle,                                              // no time-driven behavior fired
     RelayReleasedBlock(StoredBlock),                   // FR9 pacing release — Story 8.4 (DEC-456, DEC-457)
     SendCreatedBlock(StoredBlock),                     // FR45 / FR27 — Story 8.3; every created block kind (DEC-447)
+    SendSupport(SupportMessage),                       // FR12 / FR47 — Story 8.5; a grace expiry's re-evaluation (DEC-491)
     SendParentRecoveryRequest(ParentRecoveryRequest),  // FR19 / FR46 — Story 4.4
     SendMempoolReplenishmentRequest,                   // FR46 — Story 8.4; content via `replenishment_snapshot` (DEC-461)
 }
-pub struct StoredBlock { idx: u32, hash: [u8; 32] }   // the stored, promoted block; read through `stored_block`
+pub struct StoredBlock { idx: u32, hash: [u8; 32] }   // the stored block (promoted, or an own sibling / retry side block, DEC-494); read through `stored_block`
 // REPLENISHMENT_SNAPSHOT_MAX = ⌊(MAX_PAYLOAD_SIZE − 2) / MIN_TRANSACTION_SIZE⌋, a public constant of the chain crate:
 // one block's worth of the smallest admissible transaction (a type-3 with one UTXO input and one balance output,
 // 35 + SIG = 99 / 83 / 131 B from the chain-types layout) — 19 / 22 / 14 on the 2015 tier (DEC-461)
@@ -798,12 +799,12 @@ The registry is the one `next_call` function every state-changing call returns: 
 | FR9 pacing release | `t_accept + ID 1` while the active head has a pace-held Stored child (payload type and length from `BlockEntry`) | the block table, `t_accept` (DEC-456) | 8.4 |
 | Approval evidence (FR27, FR29) | `At(now)` while the run is live, its package complete and `approval_step` returns `Evidence` | the accumulator, the obligation of the run's tip (DEC-459) | 8.4 |
 | Mempool replenishment (FR46) | `replenishment_at`, while Ready and below FR45 trigger (a)'s bound | `replenishment_at`, the mempool (DEC-461) | 8.4 |
-| Grace expiry (FR47) | `t_exp + grace_period_window_ms + (k − 1) · grace_period_step_ms` | the grace origin's event times, the expiry count `k` (DEC-186, DEC-203) | 8.5 |
+| Grace expiry (FR47) | the admission instant of the lowest rank not yet evaluated: FR47's expiry for that rank, or in a twin run that many steps after the opener's acceptance | the grace instant and its set flag, the rank marker, the roster (DEC-488..491) | 8.5 |
 | FR29 replay insertion | the run's last emission time + `deviation_replay_insertion_delay_ms` | the run's `last_emit_ms` (DEC-243) | 9.2 (DEC-459) |
 
-One "when is it due" function per behaviour is read by `next_call` (the returned instant) and by `on_tick` (due when that instant is not after `now`), so the two never diverge; `on_tick` emits one outcome in the DEC-458 precedence (§3.6) and returns the rest through `NextCall::At(now)`. The registry's only new persistent state is `replenishment_at: u64` (8 B, `u64::MAX` = no request scheduled) and the `replenishment` jitter stream, a `SplitMix64` (8 B, §2.3) (DEC-461); `last_parent_request_emit_timestamp` (Story 4.4) and `t_accept` (§6.4, DEC-444) are `Blockchain` fields kept for their own rules. The release term scans the block table for children of the head, O(`MAX_BLOCKS`), as `best_stored_child` does.
+One "when is it due" function per behaviour is read by `next_call` (the returned instant) and by `on_tick` (due when that instant is not after `now`), so the two never diverge; `on_tick` emits one outcome in the DEC-458 precedence (§3.6) and returns the rest through `NextCall::At(now)`. The registry's new persistent state is `replenishment_at: u64` (8 B, `u64::MAX` = no request scheduled) and the `replenishment` jitter stream, a `SplitMix64` (8 B, §2.3) (DEC-461), plus the grace state below (DEC-488, DEC-491); `last_parent_request_emit_timestamp` (Story 4.4) and `t_accept` (§6.4, DEC-444) are `Blockchain` fields kept for their own rules. The release term scans the block table for children of the head, O(`MAX_BLOCKS`), as `best_stored_child` does.
 
-**Every deadline is local (DEC-407, replacing the earlier "network-wide-consistent" invariant).** Nodes share no clock epoch (§1.5), so no deadline can be computed identically on all nodes. The grace origin is DEC-186's `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, where `t_accept`, `t_first` and `t_fill` are recorded when each event happens — no per-block field; grace admission gates only local creation and support, never validity (DEC-183, I-10). What ends or restarts the schedule for a position is open (O-050, Story 8.5); twin retries use the grace deadline anchored at the fact block's acceptance (DEC-282).
+**Every deadline is local (DEC-407, replacing the earlier "network-wide-consistent" invariant).** Nodes share no clock epoch (§1.5), so no deadline can be computed identically on all nodes. The grace origin is DEC-186's `t_exp = min(t_fill, max(t_accept + inter_block_interval_ms, t_first))`, where `t_accept`, `t_first` and `t_fill` are recorded when each event happens — no per-block field; grace admission gates only local creation and support, never validity (DEC-183, I-10). The grace state is three `Blockchain` fields (13 B): one instant holding `t_accept + inter_block_interval_ms` until `t_first` and `t_exp` after it, its set flag (DEC-488), and the rank marker, the highest rank whose held candidates were evaluated (`u32`, DEC-491). The schedule belongs to the awaited position (the open run's sequence, else `S_head + 1`) and lives while the active block just below it stays the same block, captured with the head mark at the start of each state-changing call and compared at its end (DEC-489); a twin run re-bases the start at its opener's acceptance (DEC-490).
 
 ### 6.8 Mempool internals (recap)
 
