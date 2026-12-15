@@ -143,7 +143,7 @@ independent of which `r` members signed. Only `x` may create blocks above `d` on
 
 ### 10.1 Window
 
-Active length ≤ `W`; the tail does not advance before the chain reaches `W`. Extending past `W` drops tail block `t`; if `t` carries essential state, the new head must be or carry the matching replay, otherwise the head is invalid [FR48]. A block at `s ≡ H − 1 (mod H)` must be clean (approval evidence, or a transaction block with no registration and no UTXO output), so a slot never has a due replay [DEC-265]. Each dropping block triggers at most one replay category (the registration / complex-transaction exclusion), so one head always suffices:
+Active length ≤ `W`; the tail does not advance before the chain reaches `W`. Extending past `W` drops tail block `t`; if `t` carries essential state, the new head must be or carry the matching replay, otherwise the head is invalid [FR48]. A block at `s ≡ K − 1 (mod K)`, the slot spacing `K` (`⌊H/2⌋` from `H = 6`, else `H`; DEC-502), must be clean (approval evidence, or a transaction block with no registration and no UTXO output), so a slot never has a due replay [DEC-265, DEC-502]. Each dropping block triggers at most one replay category (the registration / complex-transaction exclusion), so one head always suffices:
 
 | Dropping `t` | Required head content |
 |---|---|
@@ -208,7 +208,7 @@ Block #0 (by node 0, `previous_hash = 0³²`): registration of node 0 (`new_node
 | | | | | 32 | `max_node_count` | 1000 |
 | | | | | 33 | `signature_scheme` | 0 (`schnorr`; 1 min-sig, 2 min-pk) |
 
-Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vote_scale ≠ 0`, `block_size_limit ≤` build block capacity, `W ≤` build capacity, `2 ≤ H < W` with `H` dividing `W` [DEC-265], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
+Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The others may be bytecode programs reading other parameters and chain-info (today: the registered-node count). Acceptance also checks `1 ≤ r ≤ MAX_AGG`, `vote_scale ≠ 0`, `block_size_limit ≤` build block capacity, `W ≤` build capacity, `3 ≤ H < W` with the slot spacing `K` dividing `W` [DEC-265, DEC-502], `W + 2·H ≤` block-storage capacity, `1 ≤ max_node_count ≤` build node capacity `MAX_NODES`, `signature_scheme =` the build's scheme [DEC-252], `θ ≤ 100` and `fee_min ≤ fee_max` (literals only).
 
 ## 15. Open specification gaps
 
