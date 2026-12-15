@@ -364,7 +364,7 @@ Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md).
 
 ### 4. Active-node-window semantics
 
-Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). A node is active if, within the window of the evaluation point (`p − 1` for an approval, `P` for a twin round), it created a block; transaction senders and approval evidence signers do not count (DEC-185, DEC-241); neither FR72 nor the late-node hold excludes anyone (DEC-279, DEC-337).
+Resolved by [ADR-015](./blockchain-adrs/ADR-015-approval-subgroup-selection.md). A node is active if, within the window of the evaluation point `p − 1`, it created a block; transaction senders and approval evidence signers do not count (DEC-185, DEC-241); neither FR72 nor the late-node hold excludes anyone (DEC-279, DEC-337).
 
 ### 5. Mutable configuration support
 
