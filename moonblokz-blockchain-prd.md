@@ -205,7 +205,7 @@ The symbols below hold in this PRD and in every blockchain knowledge-base docume
 | Fixed symbol | Meaning | Defined at |
 |---|---|---|
 | `W` | Length of the active-chain window: chain configuration `active_chain_length` (ID 21), identical on every node, at most the build's `SNAKE_CHAIN_LENGTH_MAX`. | FR48; [configuration](./moonblokz-configuration-specification.md) §4.1 |
-| `H` | Verification horizon: the active-chain blocks retained below the window, and the maximum chain-switch depth; chain configuration `verification_horizon` (ID 30), `1 ≤ H < W`. | FR58 |
+| `H` | Verification horizon: the active-chain blocks retained below the window, and the maximum chain-switch depth; chain configuration `verification_horizon` (ID 30), `3 ≤ H < W`, and the clean-slot spacing `K` (`⌊H/2⌋` for `H ≥ 6`, else `H`) divides `W` (configuration checks 15 and 21; DEC-502). | FR58 |
 | `K` | Clean-slot spacing: `K = ⌊H/2⌋` from `H = 6`, `K = H` below; a block at a sequence `s ≡ K − 1 (mod K)` must be clean (DEC-502, DEC-506). | FR48 |
 | `S_head` | Sequence of the active head. | FR48 |
 | `S_tail` | Sequence of the oldest block of the active-chain window; 0 until the chain reaches length `W`. | FR48 |
