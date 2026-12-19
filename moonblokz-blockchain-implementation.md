@@ -236,7 +236,7 @@ If the node retains only a narrow history window beyond the currently active cha
 
 If the node retains a larger verification horizon, such as roughly an extra chain-length worth of history, future active-chain switches may become cheaper to validate but the storage footprint increases.
 
-[Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 settles it: the chain configures a verification horizon `H` (`verification_horizon`, `1 ≤ H < W`, `H ≥ 3` dividing `W`, default 50, identical on every node) retained beyond the window, and a node switches only to a branch that diverges within `H` blocks of its own head, always in place via FR23; Ready phase has no full FR3 reconstruction (DEC-159, DEC-160). The choice of `H` affects:
+[Blockchain PRD](./moonblokz-blockchain-prd.md) FR58 settles it: the chain configures a verification horizon `H` (`verification_horizon`, `3 ≤ H < W`, the clean-slot spacing `K` dividing `W` (DEC-502), default 50, identical on every node) retained beyond the window, and a node switches only to a branch that diverges within `H` blocks of its own head, always in place via FR23; Ready phase has no full FR3 reconstruction (DEC-159, DEC-160). The choice of `H` affects:
 
 - storage sizing,
 - retention policy,
@@ -245,7 +245,7 @@ If the node retains a larger verification horizon, such as roughly an extra chai
 
 ## Configuration Boundaries Suggested by Parts III, IV, and V
 
-The combined articles explicitly or implicitly suggest that several values should remain configurable at chain level or later design level. The blockchain interface to those values is the `ChainConfigTrait` recorded in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §11; the state and execution model behind the trait lives in the `moonblokz-configuration` crate, which owns FR7, FR8, FR17, FR49, and FR56 and drives `moonblokz-vm` for computed parameters. The categories below preserve the conceptual rationale for what must remain configurable; the concrete trait surface and its delegation contract belong to the Architecture Decision Document.
+The combined articles explicitly or implicitly suggest that several values should remain configurable at chain level or later design level. The blockchain interface to those values is the `ChainConfigTrait` recorded in [`moonblokz-blockchain-architecture.md`](./moonblokz-blockchain-architecture.md) §11; the state and execution model behind the trait lives in the `moonblokz-configuration` crate, which owns FR7, FR8, FR17 and FR56 (FR49's replay is the blockchain's, DEC-512) and drives `moonblokz-vm` for computed parameters. The categories below preserve the conceptual rationale for what must remain configurable; the concrete trait surface and its delegation contract belong to the Architecture Decision Document.
 
 ### Formula execution boundary
 
@@ -344,7 +344,7 @@ Because blocks are capped and complex transactions may be large, the scheduler m
 
 ### Registration-aware balance scheduling matters
 
-No balance block is needed after a registration, because the registration is itself the node's seed source. Balance blocks are emitted when a seed source reaches the tail (Trigger 1) or when spacing exceeds `⌈W / ⌈N_active / K_max⌉⌉` (Trigger 2), filled oldest-seed-first ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50).
+No balance block is needed after a registration, because the registration is itself the node's seed source. Balance blocks stand exactly where a seed source reaches the tail (Trigger 1) or where spacing exceeds `⌈W / ⌈N_active / K_max⌉⌉` (Trigger 2, mandatory, DEC-519), both holding the first `min(N_active, K_max)` registered nodes oldest-seed-first (DEC-517) ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50).
 
 ## Article-Era Gaps and Their Current Status
 
