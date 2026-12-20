@@ -850,7 +850,7 @@ If balances would be lost from the active chain:
 
 1. identify the affected nodes,
 2. take each entry's (balance, accumulated vote, public key) as of sequence `block.sequence − 1`,
-3. create a balance block at the head with those mandatory entries, then fill it with further entries in ascending `seed_source_sequence`, then `node_id`, up to `block_size_limit` (the mandatory bonus-pack rule; any other entry set is invalid, [Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
+3. create a balance block at the head holding the first `min(N_active, K_max)` registered nodes strictly ascending by (`seed_source_sequence`, `node_id`): the mandatory entries, which all have the smallest seed source, then the bonus pack, up to `block_size_limit` (DEC-517; the mandatory bonus-pack rule; any other entry set is invalid, [Blockchain PRD](./moonblokz-blockchain-prd.md) FR50),
 4. ensure the living chain still contains balances for all affected nodes and therefore preserves full rolling-window coverage across the chain,
 5. rely on the fact that this replay step fits into one balance block because a single tail advance makes only one block's worth of seed sources newly droppable and the replacement block only has to restate the nodes affected by that frontier.
 
@@ -865,7 +865,7 @@ Allow old transaction blocks to disappear without losing live address-state.
 1. inspect the dropped block’s transactions,
 2. discard balance outputs that no longer need preservation,
 3. read the dropping block's per-block available-UTXO bitfield (per [ADR-016](./blockchain-adrs/ADR-016-sequence-indexed-utxo-input-model.md)) to classify each UTXO output as unspent (bit `1`) or not on the current active chain; a block with no set bit carries nothing forward and needs no read; a block with a set bit is read once, and an output must be carried forward only when its amount exceeds the custodian fee — when none does, the block drops with no carry-forward transaction (DEC-330),
-4. create a special **complex transaction with zero inputs** whose outputs correspond to the still-unspent UTXOs identified in step 3,
+4. create a special **complex transaction with zero inputs** whose outputs correspond to the still-unspent UTXOs identified in step 3, in the dropping block's output order (DEC-520),
 5. reduce each re-added UTXO by the custodian fee,
 6. discard any UTXO whose amount is at most the custodian fee (DEC-196): an output is carried only when its amount exceeds the fee, so no zero-amount output arises.
 
@@ -873,7 +873,7 @@ Repeated carry-forward is intentionally self-clearing: each preservation step re
 
 ### Compression rule
 
-There is no cross-block compression: each carry-forward transaction maps 1:1 to the single dropping tail block, with no coalescing across tail blocks. The carrying head block may additionally hold ordinary mempool transactions (no registrations) up to `block_size_limit` ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR51 / FR45).
+There is no cross-block compression: each carry-forward transaction maps 1:1 to the single dropping tail block, with no coalescing across tail blocks, and a block holds at most one (DEC-520). The carrying head block may additionally hold ordinary mempool transactions (no registrations) up to `block_size_limit` ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR51 / FR45).
 
 ## Algorithm 13: Transaction Validity Rules by Structure
 
@@ -940,7 +940,7 @@ The one self-registration is node `#0`'s own, in block `#0` (Algorithm 17, [Bloc
 
 ## Algorithm 15: Balance-Block Scheduling for New Nodes
 
-A registration is itself a valid seed source, so no balance block is needed at registration time. A balance block is emitted only when (1) some node's latest seed source is the dropping tail block (Trigger 1), or (2) the spacing trigger of Algorithm 16 fires (Trigger 2) ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50).
+A registration is itself a valid seed source, so no balance block is needed at registration time. A balance block stands only where (1) some node's latest seed source is the dropping tail block (Trigger 1), or (2) the spacing trigger of Algorithm 16 holds (Trigger 2); a balance block anywhere else is invalid (DEC-519) ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR50).
 
 ## Algorithm 16: Balance-Block Distribution Optimization
 
@@ -950,7 +950,7 @@ Keep the active chain efficient by spreading balance blocks across it rather tha
 
 ### Rule
 
-When the chain is at length `W`, no mandatory replay is pending, and the distance since the latest balance block exceeds `expected_balance_block_spacing = ⌈W / ⌈N_active / K_max⌉⌉`, the creator emits a balance block filled purely by the bonus-pack order. This pushes balance blocks toward even spacing. Tail-imminent replay is never delayed.
+When, at `s − 1`, the chain is at length `W`, no mandatory replay is pending, `s` is neither a clean slot nor inside a run, no twin fact block is due, and the distance since the latest balance block exceeds `expected_balance_block_spacing = ⌈W / ⌈N_active / K_max⌉⌉`, the block at `s` must be a balance block filled purely by the bonus-pack order: the trigger is mandatory, and the eligible creator makes the block at once, with an empty mempool too (DEC-519). This pushes balance blocks toward even spacing. Tail-imminent replay is never delayed, and a due twin fact block goes first.
 
 ## Algorithm 17: Genesis Initialization
 
@@ -1016,7 +1016,7 @@ When bounded block storage or the bounded `chain_heads` table is exhausted, the 
 
 ### Interpretation
 
-Each block-storage pressure event evicts exactly one side branch, never active-chain or verification-horizon blocks (FR57). Overflow of the `chain_heads` table follows its own rule: evict the non-active head with the smallest `head_sequence` and walk back by `head_ref_count` (FR19). Independently, side branches whose divergence point left FR58's switch bound (`D ≤ S_head − H`) are reclaimed as soon as the head moves them out (FR58) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
+Each block-storage pressure event evicts exactly one side branch, never active-chain or verification-horizon blocks (FR57). In Ready phase a Stored branch goes before any Connected one (the one farthest from `S_head` first), and the rule above ranks the Connected ones; overflow of the `chain_heads` table uses the same order, and in Collecting both evict the lowest `head_sequence`, walking back by `head_ref_count` (FR19, FR57, DEC-188, DEC-522). With nothing evictable the incoming block is refused as unstorable. Independently, side branches whose divergence point left FR58's switch bound (`D ≤ S_head − H`) are reclaimed as soon as the head moves them out (FR58) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
 
 ## Algorithm 21: Block Status Progression
 

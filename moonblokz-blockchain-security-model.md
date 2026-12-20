@@ -14,7 +14,7 @@ What the blockchain consensus guarantees, under which assumptions, and how each 
 
 Each holds for every honest node whatever the timing, the partitions or the adversary's share.
 
-**Local finality.** A confirmation reported `final` (FR40: at least `H` deep, not disputed, on a chain at least `W` long, DEC-468) stays on the node's active chain while the node stays Ready. It also survives a restart that resumes Ready on the node's own store, once DEC-467 is built (Story 9.7); until then it does not (AR-030).
+**Local finality.** A confirmation reported `final` (FR40: at least `H` deep, not disputed, on a chain at least `W` long, DEC-468) stays on the node's active chain while the node stays Ready. It also survives a restart that resumes Ready on the node's own store, once DEC-467 is built (Story 9.9, DEC-524); until then it does not (AR-030).
 - In Ready, a switch reaches at most `D ≥ S_head − H + 1` (FR58, I-48), and a branch diverging at or below `S_head − H` is reclaimed (DEC-208). Once the chain is matured, a switch target's tip is at least `S_head` (DEC-154), so `S_head` never falls and the bound never moves down.
 - At a restart, the rebuilt tree also holds branches Ready never adopted (heavier but shorter) and branches it reclaimed, whose bytes stay until their slots are reused. FR2 alone (DEC-464) can resume on one of them and lower `S_head` or rewind below the bound (AR-030). The head marks restore the old `S_head` as the marked top, the highest marked sequence: branches forking below the block `H` below the marked top are dropped, and only heads with a tip at least the marked top compete (DEC-467), so every candidate keeps every `final` block and the bound stays where it was.
 - Exception: if the restart does not resume Ready on the node's own chain (the store no longer qualifies under FR2, or the FR3 pass over it fails), the node acquires like a joiner, and its earlier `final` confirmations carry no guarantee.
@@ -71,7 +71,7 @@ It fails when a partition outlasts `W` blocks, or when both sides advance more t
 
 | Guarantee or property | How it is established | State |
 |---|---|---|
-| Local finality | by construction (FR58 bound, DEC-208, DEC-154, DEC-467); unit tests; formal-model invariant | bound built; restart rule 9.7 (I-56); `final` reporting 10.1 (I-48); model: holds under DEC-467 (`moonblokz-model` #1), lost under DEC-464 |
+| Local finality | by construction (FR58 bound, DEC-208, DEC-154, DEC-467); unit tests; formal-model invariant | bound built; restart rule 9.9 (I-56; DEC-524); `final` reporting 10.1 (I-48); model: holds under DEC-467 (`moonblokz-model` #1), lost under DEC-464 |
 | Ledger validity | Tier 1–3 checks and the FR3 pass ([operating model §5](./moonblokz-blockchain-operating-model.md#5-invariant-catalog)); unit tests | built per the invariant catalog |
 | Equivocation accountability | FR70–FR72 checks; unit tests; formal-model invariant (no `final` disputed) | the twin predicate and fact-block validation built (6.12, 6.13); detection, the fact block, DEC-480 and DEC-483 built (8.6); the deviation-form carrier built (8.5); the hold, rounds and retries are removed and the carrier narrowed to penalty-only by 8.7 (DEC-503..507); model: the hold-free lifecycle (`HOLD = false`, `moonblokz-model` #6) converges in the tie and nested-twin cases |
 | Convergence | formal model: temporal property under the connected-period fairness | planned (DEC-466) |

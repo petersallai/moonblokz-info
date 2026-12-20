@@ -371,6 +371,7 @@ Key decompression (QEMU only): 1.0 M / 1.6 KB (Schnorr), 71 M / 22.2 KB (min-sig
 What the measurement shows:
 
 - **About 1.65–1.9 cycles per instruction** for most operations, so the QEMU counts predict RP2040 time well; operations dominated by square roots and inversions run at 3.2–3.7 (min-sig signing's hash to G1, min-sig aggregation, min-pk keygen and aggregate verify at 2.75–3.3).
+- **Signing inside the chain matches** (Story 12.5, DEC-510, 2026-12-19): `CryptoTrait::sign` in the node firmware's chain profile takes 162 ms / 2.02 s / 4.20 s on the same board, within 3.3 % of the figures above. Creating a block from a full mempool takes 581 ms / 2.41 s / 4.55 s; signing dominates it under BLS, and the fill and the own block's admission add about 0.25 s and 0.1–0.16 s.
 - **Schnorr is 5.5–9× faster than DEC-180's malachite figures** (sign 0.9 s → 163 ms, verify 1.9 s → 209 ms, aggregate verify 2.9 s → 332 ms per signer) and links without an allocator.
 - **Aggregation saves space, not time, on Schnorr** (332 ms per signer against 209 ms for a separate verification); on BLS it saves both (min-sig: 51.3 s for 40 against about 7.8 min verified one by one).
 - **BLS on the RP2040 is slow:** a single verification takes 11.7–12.7 s, so a full block (13 transfers under `bls-min-pk`, 22 under `bls-min-sig`, plus its block signature) takes about 3–4.5 minutes to verify. Story 6.17's RP2040 BLS profiles carry these numbers.
