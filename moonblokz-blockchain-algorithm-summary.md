@@ -29,7 +29,7 @@ A compact, implementation-free restatement of the blockchain consensus and ledge
 Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | payload_type u8 | consumed_votes u32 | first_voted_node u32 | consumed_votes_from_first_voted_node u32 | previous_hash [32] | signature`; `58 + |sig|` = 122 / 106 / 154 B (Schnorr / min-sig / min-pk) [DEC-251].
 - `hash(b) = SHA-256(bytes(b))`, signature bytes included.
 - `signature = Sig_{sk(creator)}(header before the signature field ‖ SHA-256(payload))`, 90 bytes under every scheme [FR70].
-- `sequence(b) = sequence(parent) + 1`; `sequence = u32::MAX` is always invalid (no wrap in MVP) [FR53].
+- `sequence(b) = sequence(parent) + 1`; `sequence = u32::MAX` is always invalid; the sequence never wraps [FR53, DEC-533].
 - `payload_type ∈ {1 transaction, 2 balance, 3 chain-config, 4 approval evidence, 5 twin fact block}`.
 
 **Transaction block** (type 1): `count u16` (a protocol bound of 65 535 per block), then transactions, each starting `type u8 | vote u32`. A transaction block never holds both a registration and a complex transaction [FR6, FR9 Tier 1].
@@ -216,7 +216,7 @@ Literal-only and bound-checked at acceptance: 3, 4, 10, 21, 30, 32, 33. The othe
 Each entry is defined in the [Open Gaps Register](./moonblokz-open-gaps-register.md):
 
 - None open within the MVP blockchain scope since DEC-196.
-- Post-MVP: [OG-005] UTXO saturation / dynamic custodian fee; [OG-006] long-disconnect recovery; [OG-007] concurrent ingestion while Processing; [OG-010] sequence wrap.
+- Post-MVP: [OG-005] UTXO saturation / dynamic custodian fee; [OG-006] long-disconnect recovery; [OG-007] concurrent ingestion while Processing.
 
 ## 16. Security-relevant facts (stated, not evaluated)
 
