@@ -158,7 +158,7 @@ The creator of a replay-bearing block receives `replay_block_reward` [FR36 (c)].
 
 Invariant: every registered node has a seed source (balance entry or registration) inside the window.
 - Trigger 1: nodes with `seed_source_sequence = S_tail` ⇒ mandatory entries.
-- Trigger 2, judged at `s − 1`: length = `W` ∧ nothing else due ∧ blocks since the latest balance block `> ⌈W / ⌈N_active/K_max⌉⌉` (`N_active = max_known_node_id + 1`, `K_max` = entries per block) ∧ `s` neither a clean slot nor inside a run ∧ no twin fact block due (it goes first). Trigger 2 is mandatory — any other block at `s` is invalid — and the creator makes it at once, with an empty mempool too [DEC-519].
+- Trigger 2, judged at `s − 1`: length = `W` ∧ nothing else due ∧ blocks since the latest balance block `> ⌈W / ⌈N_active/K_max⌉⌉` (`N_active = max_known_node_id + 1`, `K_max` = entries per block) ∧ `s` neither a clean slot nor inside a run. Trigger 2 is mandatory — any other block at `s`, a twin fact block included, is invalid; a due fact block follows at `s + 1` [DEC-543] — and the creator makes it at once, with an empty mempool too [DEC-519]. It is trigger 1's balance obligation derived from the position [DEC-544].
 - A balance block stands exactly where Trigger 1 is due or Trigger 2 holds [DEC-519].
 - Content, one function for both triggers: the first `min(N_active, K_max)` registered nodes strictly ascending by `(seed_source_sequence, id)` — the mandatory entries plus the bonus pack, up to `block_size_limit`; any other entry set is invalid [DEC-517]. Entries hold the state at `s − 1`.
 - A window-anchored FR3 pass requires every node id up to `max_known_node_id` seeded at `s = a + W`, else the candidate is invalid [DEC-518].

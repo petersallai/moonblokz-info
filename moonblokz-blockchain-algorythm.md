@@ -950,7 +950,7 @@ Keep the active chain efficient by spreading balance blocks across it rather tha
 
 ### Rule
 
-When, at `s − 1`, the chain is at length `W`, no mandatory replay is pending, `s` is neither a clean slot nor inside a run, no twin fact block is due, and the distance since the latest balance block exceeds `expected_balance_block_spacing = ⌈W / ⌈N_active / K_max⌉⌉`, the block at `s` must be a balance block filled purely by the bonus-pack order: the trigger is mandatory, and the eligible creator makes the block at once, with an empty mempool too (DEC-519). This pushes balance blocks toward even spacing. Tail-imminent replay is never delayed, and a due twin fact block goes first.
+When, at `s − 1`, the chain is at length `W`, no mandatory replay is pending, `s` is neither a clean slot nor inside a run, and the distance since the latest balance block exceeds `expected_balance_block_spacing = ⌈W / ⌈N_active / K_max⌉⌉`, the block at `s` must be a balance block filled purely by the bonus-pack order: the trigger is mandatory, and the eligible creator makes the block at once, with an empty mempool too (DEC-519). Any other block at `s`, a twin fact block included, is invalid: a due fact block waits and follows at `s + 1` (DEC-543). The obligation is trigger 1's balance obligation derived from the position, so the grace arming and the support check treat it as trigger 1 (DEC-544). This pushes balance blocks toward even spacing. Tail-imminent replay is never delayed.
 
 ## Algorithm 17: Genesis Initialization
 
