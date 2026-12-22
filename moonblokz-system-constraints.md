@@ -124,7 +124,7 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 | Structure | Schnorr | `bls-min-sig` | `bls-min-pk` | Driver |
 |---|---:|---:|---:|---|
 | `NodeInfo` (SoA) | ~44 KB | ~108 KB | ~60 KB | `MAX_NODES` × (`PUBLIC_KEY_SIZE` + 8 + 4) |
-| `BlockTable` | 31.2 KB | 31.2 KB | 31.2 KB | `MAX_BLOCKS` × 52 B: the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
+| `BlockTable` | 31.4 KB | 31.4 KB | 31.4 KB | `MAX_BLOCKS` × 52 B (604 slots since DEC-551, +208 B): the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
 | `ChainHeadsTable` | 2.56 KB | 2.56 KB | 2.56 KB | `MAX_BRANCH_COUNT` × 64 B (architecture §7.1; 72 B before DEC-444) |
 | `ApprovalAccumulator` | ~3.7 KB | ~2.9 KB | ~5.3 KB | the ranked subgroup and every held support's serialized multi-signature until the approval evidence block is built (DEC-236) |
 | Active-set counter, circulating currency, requester LRU, non-conflict ring, support-relay FIFO | ~4.2 KB | ~4.2 KB | ~4.2 KB | DEC-185 / DEC-213 (`MAX_NODES` × 2 B + 4 B tail creator), no exclusion markers (the late-node hold is in `VoteEngine`, DEC-338; FR72 needs none, DEC-279, DEC-280), DEC-192 / DEC-387 (`u128`, 16 B), DEC-189 (~384 B, sized by 10.4), DEC-198 / DEC-219 (16 × 12 B + 4 B support floor; the ring's kind byte dropped with the twin rounds, Story 8.7, DEC-503), DEC-199 / DEC-231 (128 × 12 B + 1 B cursor) |
@@ -172,7 +172,7 @@ Per-lever savings: [`moonblokz-blockchain-architecture.md`](./moonblokz-blockcha
 
 Re-fitted by Story 12.1 (DEC-297) to 800 / 240 / 95 once the node measured its own build, and restored to exactly 1 000 / 258 / 211, the probe-model profiles, by Story 12.2's stack diet (DEC-300): the rp2040 chain-config write works on bytes (DEC-299), genesis builds its blocks in place (DEC-301), and the approval evidence check builds its key array in place (DEC-302). The profiles live in the board binary (`moonblokz-node-rp2040` `MAX_NODES`) and the footprint probe follows them.
 
-A BLS build joins only chains with `max_node_count` at or below its `MAX_NODES` (DEC-228). Node flash stays far inside the ~800 KB left for code beside the block slots, so `MAX_BLOCKS = 600` keeps its headroom. Since Story 12.1 the profiles live in the board binary, where the node instantiates the blockchain.
+A BLS build joins only chains with `max_node_count` at or below its `MAX_NODES` (DEC-228). Node flash stays far inside the ~800 KB left for code beside the block slots, so `MAX_BLOCKS = 604` (DEC-551) keeps its headroom. Since Story 12.1 the profiles live in the board binary, where the node instantiates the blockchain.
 
 **Min-pk fits fewer nodes than min-sig on the RP2040.** The earlier estimates (about 450–500 nodes min-sig, 700–800 min-pk, and min-pk at about 263 KB with 1 000 nodes) assumed a 24 KB Core 1 for both. With the measured stacks, min-pk's hash-to-G2 signing forces the deeper blockchain stack (a 70 KiB Core 1 against min-sig's 57 KiB in the probe model; 72 380 against 57 410 B required on Core 0 since Story 12.2), which outweighs its halved key array (66 against 114 B per node): 211 nodes against 258. The earlier expectation that min-pk is the better RP2040 BLS variant is reversed. The LRU public-key cache of architecture §12.3 remains a key-array lever (not MVP).
 
