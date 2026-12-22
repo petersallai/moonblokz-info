@@ -56,7 +56,7 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 | `MAX_NODES` | 1000 (RP2040 profiles since Story 12.2: 1000 Schnorr, 258 `bls-min-sig`, 211 `bls-min-pk`, §3.4) | **The build's node capacity.** Sizes all node-id-indexed arrays (`NodeInfo`, `VoteEngine.accumulated_vote`); every node holds an entry for every registered node. The network cap is chain parameter ID 32 `max_node_count`, which acceptance bounds by `MAX_NODES` (DEC-228). Dominant RAM driver — see §3. |
 | `SNAKE_CHAIN_LENGTH_MAX` | 504 | **Capacity** of the active-chain window, not its length. The length in force, `W`, is chain configuration ([BC-FR56](./moonblokz-blockchain-prd.md)) and acceptance requires `W ≤ SNAKE_CHAIN_LENGTH_MAX`; a build whose capacity is below the chain's `W` cannot join. See D2 in §7. |
 | `MAX_BLOCK_SIZE` | 2015 | **Build tier feature**, not a const generic: the block capacity a `moonblokz-chain-types` size-tier feature selects (`block-size-2015` default, `block-size-65536`; DEC-220). Acceptance requires the chain's `block_size_limit` to fit it; a larger block is a local refusal, never exact evidence of invalidity (DEC-225). See §4. |
-| `MAX_BLOCKS` | 604 | In-RAM block-table slots; within the RP2040 durable flash capacity (618 slots, see §4). Chain-config acceptance also requires `W + 2·H ≤ MAX_BLOCKS` ([BC-FR8](./moonblokz-blockchain-prd.md), DEC-160). With `MAX_NODES` it is bounded by the branch-value proof `MAX_BLOCKS · VALUE_CAP ≤ u64::MAX`: a build profile keeps `MAX_BLOCKS · MAX_NODES` below about 8.6 · 10⁷ (architecture §6.4, DEC-264). |
+| `MAX_BLOCKS` | 604 (654 from Story 9.6, DEC-560) | In-RAM block-table slots; within the RP2040 durable flash capacity (618 slots, see §4). Chain-config acceptance also requires `W + 2·H ≤ MAX_BLOCKS` ([BC-FR8](./moonblokz-blockchain-prd.md), DEC-160). With `MAX_NODES` it is bounded by the branch-value proof `MAX_BLOCKS · VALUE_CAP ≤ u64::MAX`: a build profile keeps `MAX_BLOCKS · MAX_NODES` below about 8.6 · 10⁷ (architecture §6.4, DEC-264). |
 | `MAX_BRANCH_COUNT` | 40 | Chain-heads table capacity; Collecting-phase branch headroom. |
 | `MEMPOOL_COMPACT_BYTES` | 20160 | Mempool compact buffer (~10 × `MAX_BLOCK_SIZE`; at least `MAX_BLOCK_SIZE`, [BC-FR56](./moonblokz-blockchain-prd.md), DEC-223). |
 | `MEMPOOL_MAX_ENTRIES` | 128 | Mempool index capacity. |
@@ -124,7 +124,7 @@ Authoritative source: [`moonblokz-blockchain-architecture.md`](./moonblokz-block
 | Structure | Schnorr | `bls-min-sig` | `bls-min-pk` | Driver |
 |---|---:|---:|---:|---|
 | `NodeInfo` (SoA) | ~44 KB | ~108 KB | ~60 KB | `MAX_NODES` × (`PUBLIC_KEY_SIZE` + 8 + 4) |
-| `BlockTable` | 31.4 KB | 31.4 KB | 31.4 KB | `MAX_BLOCKS` × 52 B (604 slots since DEC-551, +208 B): the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
+| `BlockTable` | 31.4 KB | 31.4 KB | 31.4 KB | `MAX_BLOCKS` × 52 B (604 slots since DEC-551, +208 B; 654 from Story 9.6, +2 600 B, DEC-560): the 4-byte available-UTXO bitfield (`AVAILABLE_UTXO_BYTES` = 4, DEC-318; 80 B with the former fixed 32 B, `u32` block length DEC-224); measured by Story 7.1 at −16 800 B static RAM |
 | `ChainHeadsTable` | 2.56 KB | 2.56 KB | 2.56 KB | `MAX_BRANCH_COUNT` × 64 B (architecture §7.1; 72 B before DEC-444) |
 | `ApprovalAccumulator` | ~3.7 KB | ~2.9 KB | ~5.3 KB | the ranked subgroup and every held support's serialized multi-signature until the approval evidence block is built (DEC-236) |
 | Active-set counter, circulating currency, requester LRU, non-conflict ring, support-relay FIFO | ~4.2 KB | ~4.2 KB | ~4.2 KB | DEC-185 / DEC-213 (`MAX_NODES` × 2 B + 4 B tail creator), no exclusion markers (the late-node hold is in `VoteEngine`, DEC-338; FR72 needs none, DEC-279, DEC-280), DEC-192 / DEC-387 (`u128`, 16 B), DEC-189 (~384 B, sized by 10.4), DEC-198 / DEC-219 (16 × 12 B + 4 B support floor; the ring's kind byte dropped with the twin rounds, Story 8.7, DEC-503), DEC-199 / DEC-231 (128 × 12 B + 1 B cursor) |
@@ -191,7 +191,7 @@ Authoritative sources: [`moonblokz-storage-algorythm.md`](./moonblokz-storage-al
 | `FLASH_PAGE_SIZE` | 4096 B | RP2040 erase/write unit. |
 | `SLOT_SIZE_BYTES` | 2048 B | `MAX_BLOCK_SIZE + 1 + HASH_SIZE`: the zero-padded block area, the one-byte signatures-accepted flag, and the SHA-256 over both (DEC-427; built in Story 12.4). |
 | `BLOCKS_PER_PAGE` | 2 | `floor(FLASH_PAGE_SIZE / SLOT_SIZE_BYTES)`; must be ≥ 1. |
-| RP2040 flash | 2 MB | The storage region (`2 MB − 800 KB code`, less 3 control-plane pages) holds 618 block slots at 2 slots per 4 KB page; `MAX_BLOCKS = 604` (DEC-551) uses 604 of them. |
+| RP2040 flash | 2 MB | The storage region (`2 MB − 800 KB code`, less 3 control-plane pages) holds 618 block slots at 2 slots per 4 KB page; `MAX_BLOCKS = 604` (DEC-551) uses 604 of them. Story 9.6 grows the region to 1 320 KB and 654 slots, leaving 728 KB for code (DEC-560). |
 | Empty-slot marker | `version == 0` | Reserved by chain-types for storage empty-slot detection. |
 
 A block plus its flag and trailing hash never crosses a page boundary. Flash wear-lifetime is **not** quantified (gap — §7).
