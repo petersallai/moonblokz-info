@@ -1009,14 +1009,14 @@ When bounded block storage or the bounded `chain_heads` table is exhausted, the 
 ### Eviction rule
 
 1. Examine the retained side-branch heads.
-2. Select the retained side branch whose tip has the lowest cumulative branch value.
+2. In Ready phase, take a Stored branch before any Connected one, the one farthest from `S_head` first; among Connected branches, the one whose tip has the lowest cumulative branch value. In Collecting, and at a restart, take the lowest `head_sequence`.
 3. Break ties by lowest tip sequence, then by lowest tip creator node identifier, then by the lowest tip block hash interpreted as a big-endian unsigned integer.
-4. Delete blocks backward from that branch tip until reaching a shared ancestor or divergence point that must remain.
+4. For a block slot in Ready, a Stored branch gives up only its tip block. Otherwise delete blocks backward from that branch tip until reaching a shared ancestor, a divergence point that must remain, or in Ready the node's own topmost block on the branch.
 5. Refresh the branch bookkeeping after the eviction.
 
 ### Interpretation
 
-Each block-storage pressure event evicts exactly one side branch, never active-chain or verification-horizon blocks (FR57). In Ready phase a Stored branch goes before any Connected one (the one farthest from `S_head` first), and the rule above ranks the Connected ones; overflow of the `chain_heads` table uses the same order, and in Collecting both evict the lowest `head_sequence`, walking back by `head_ref_count` (FR19, FR57, DEC-188, DEC-522). With nothing evictable the incoming block is refused as unstorable. Independently, side branches whose divergence point left FR58's switch bound (`D ≤ S_head − H`) are reclaimed as soon as the head moves them out (FR58) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
+Each block-storage pressure event evicts exactly one side branch, never active-chain or verification-horizon blocks (FR57). In Ready phase a Stored branch goes before any Connected one (the one farthest from `S_head` first), and the rule above ranks the Connected ones; overflow of the `chain_heads` table uses the same order, and in Collecting both evict the lowest `head_sequence`, walking back by `head_ref_count` (FR19, FR57, DEC-188, DEC-522). The exemptions (own blocks, the incoming block's own branch, FR2's pick and the marked top), the last resorts and the differences by phase are FR57's and FR19's (DEC-554..DEC-565). With nothing evictable the incoming block is refused as unstorable. Independently, side branches whose divergence point left FR58's switch bound (`D ≤ S_head − H`) are reclaimed as soon as the head moves them out (FR58) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
 
 ## Algorithm 21: Block Status Progression
 

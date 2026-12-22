@@ -396,7 +396,7 @@ The conceptual claim of the series is that these are practical compromises requi
 
 Bounded storage limits not only the active-chain window but also how many non-active branches can be preserved in parallel.
 
-MoonBlokz therefore forgets some branches deliberately: under capacity pressure the node evicts exactly one side branch in a deterministic order — unconnected (Stored) branches first, the farthest ahead first, then the connected branch with the lowest branch value — never active-chain blocks and, when block storage is full, never the node's own blocks ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). An evicted branch is not thereby proven invalid.
+MoonBlokz therefore forgets some branches deliberately: under capacity pressure the node evicts exactly one side branch in a deterministic order — unconnected (Stored) branches first, the farthest ahead first, then the connected branch with the lowest branch value — never active-chain blocks, and the node's own blocks only as a last resort ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR57). An evicted branch is not thereby proven invalid.
 
 The MoonBlokz block-tree is therefore not a full immutable historical forest. It is a bounded working set of branch knowledge maintained for continued operation under constrained storage.
 
