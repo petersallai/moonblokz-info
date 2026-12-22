@@ -709,7 +709,7 @@ A new transactional block is created when either:
 - the currently eligible ordinary mempool transactions can fill at least a configured target percentage of `block_size_limit`,
 - or the configured inter-block time has elapsed since the previous block and at least one ordinary transaction can be included.
 
-Tail-drop preservation work is stricter: if a chain-config replay, balance replay, or UTXO carry-forward block is required to prevent loss of state, that replay block is emitted as soon as the local node is eligible to create the next block (expected creator, admitted fallback creator, or deviation proposer), without waiting for the transactional fill threshold or the ordinary inter-block timer, but never by a non-eligible node ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR45); UTXO carry-forward in particular always proceeds without waiting whenever a transaction block is about to drop.
+Tail-drop preservation work is stricter: if a chain-config replay or balance replay block is required to prevent loss of state, that replay block is emitted as soon as the local node is eligible to create the next block (expected creator, admitted fallback creator, or deviation proposer), without waiting for the transactional fill threshold or the ordinary inter-block timer, but never by a non-eligible node ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR45). A UTXO carry-forward is never skipped either, but its block is paced like ordinary content: made at once when, with the mempool's transactions, it reaches the fill threshold, else at the creation interval, with an empty mempool too (DEC-521); inside a deviation run it carries the carry-forward only and FR29's insertion delay times it (DEC-548).
 
 Replay-block content rule: each replay block emitted at the head reproduces every essential-state structure contained in the corresponding dropping tail block, subject to `block_size_limit`. The replay block's payload type matches the dropping block's content category — a dropping balance block is reproduced by a balance replay block carrying NodeInfo entries, a dropping chain-config block by a chain-config replay block carrying the durable-locked configuration, and a dropping transaction block by a transaction block carrying zero-input complex transactions for unspent UTXO carry-forward (which may also carry ordinary mempool transactions up to `block_size_limit`).
 
@@ -722,7 +722,7 @@ Parts IV and V add two further constraints:
 - maintenance work may have to consume part of the available block capacity before ordinary traffic,
 - and `block_size_limit` limits what can be packed into a single block.
 
-Source: the per-replay-type content rules originate in Parts III–V; the always-without-wait carry-forward rule, the approval-workflow attribution, and the single-payload-type-per-dropping-block invariant follow from the registration / complex-transaction mutual-exclusivity rule of Section 3 and from the per-payload-type single-replay scheduling that Algorithm 11 and Algorithm 12 rely on.
+Source: the per-replay-type content rules originate in Parts III–V; the carry-forward's pacing rule (DEC-521), the approval-workflow attribution, and the single-payload-type-per-dropping-block invariant follow from the registration / complex-transaction mutual-exclusivity rule of Section 3 and from the per-payload-type single-replay scheduling that Algorithm 11 and Algorithm 12 rely on.
 
 ### Mempool replenishment
 

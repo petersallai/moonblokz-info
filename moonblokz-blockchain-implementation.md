@@ -281,7 +281,7 @@ The following are implied configuration candidates:
 - mempool-replenishment request interval (used continuously whenever the local mempool is below the transactional fill threshold, independently of whether the local node is the currently expected creator; see Algorithm 4 mempool replenishment in `moonblokz-blockchain-algorythm.md`),
 - and retention-related scheduling margins.
 
-These are registry entries IDs 1, 2, 20, 22 and 27 ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1), all durations in `u32` ms. Replay emission has no margin parameter: it fires as soon as the node is creator-eligible ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR45).
+These are registry entries IDs 1, 2, 20, 22 and 27 ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.1), all durations in `u32` ms. Replay emission has no margin parameter: it fires as soon as the node is creator-eligible ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR45); a carry-forward block instead follows the fill threshold or the creation interval (ID 1), with an empty mempool too (DEC-521).
 
 Runtime-derived timing is a mechanism, not an open direction: any literal-or-bytecode parameter (for example the grace period, ID 2) may be a program that reads chain-info, which must be a function of the active chain alone, read raw content only within `W`, and have an FR23 inverse ([Configuration Module Specification](./moonblokz-configuration-specification.md) §4.6). No average-block-time identifier is allocated yet; outlier handling is the program's own logic.
 
