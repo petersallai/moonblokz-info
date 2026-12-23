@@ -744,6 +744,18 @@ next_obligation:       Option<TailObligation>, // 1 B  the next block's FR48 obl
 
 `circulating_currency` is the exact running total behind the subgroup seeds and chain-info identifier 2, exposed as `min(total, u64::MAX)` (DEC-387). The per-block step adds one byte-level delta (DEC-384) in complete projections only; every Ready entry recounts it in the active set's window walk (DEC-385); below the live position it is walked down per evaluation (DEC-386).
 
+**Stored block-table indices (DEC-594).** A slot is reused, so a field that keeps a block-table index beyond the call that read it is cleared before the slot can hold another block; where that is not possible, it is compared with the block's hash before use. A new such field is added here, with its clearing point:
+
+| Field | Cleared or renewed |
+|---|---|
+| `active_chain_head_idx`, `snake_chain_tail_idx` | with the deletion of the head's block, and at every re-entry to Collecting |
+| `BlockEntry.parent_ref` | a deletion takes the whole subtree; the tail release and the release of a corrupt slot set the children's to `NONE_REF` |
+| `chain_heads` entries (`head_idx`, `tail_or_connection_idx`) | in the deletion itself (`on_blocks_deleted`), or by the rebuild after it |
+| `tentative_config_block_idx` | with the deletion of its block, together with the tentative configuration; at the durable lock |
+| `NodeInfo.seed_source_idx` | the tail release writes `SEED_SOURCE_RELEASED` (DEC-516); a re-entry to Collecting resets every node (DEC-584) |
+| `run_obligation_tip` | when the slot is filled again (the one insertion point, `api/admission.rs`) |
+| `corrupt_slot` | when its block is released, and when the slot is filled again (`api/admission.rs`) |
+
 No completeness horizon is kept: Story 6.14 removed Story 6.3's `complete_from_sequence` (DEC-167), its gate conjunct and the pass's computation of it (−4 B), because a balance entry is a snapshot, so undoing a seed is identity on the values, and the states below it follow backwards from the exact inverses (DEC-211). A chain switch keeps everything else in locals of the walk — the virtual tail its replay advances, the pending advance count and value, the recorded pre-switch value — and releases the tail only at its commit (DEC-168).
 
 `active_branch_value` is the active branch's FR21 value, held here rather than in a `chain_heads` entry because the active head is not always a tip: a Stored child makes it interior and event (i) moves its entry to the child (DEC-144). It is seeded by the FR3 forward walk (or from #1 at genesis) at Ready entry, grows on every head extension, loses the new `S_tail` block's value on every tail advance, and is cleared with the active head.
