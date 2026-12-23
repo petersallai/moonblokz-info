@@ -174,9 +174,11 @@ The current public contract exposes exactly these methods:
 1. `init(private_key, own_node_id, init_params)`
 2. `save_block(storage_index, block, flag)` — the flag is one caller-owned bit persisted in the same write as the block; storage gives it no chain meaning (FR43), and the blockchain uses it as the block's signatures-accepted flag (DEC-420)
 3. `read_block_into(storage_index, out) -> Result<bool, StorageError>` — the read each backend implements: it fills the caller's `MAX_BLOCK_SIZE` buffer, so a read costs the caller exactly one block-sized buffer, and returns the slot flag only after the slot's integrity check; `read_block(storage_index)` is a provided method over it that returns an owned `Block` and drops the flag
-4. `capacity()`
-5. `set_chain_configuration(block)`
-6. `load_control_data()`
+4. `mark_block(storage_index)` — marks a saved slot in place, by one program without an erase; the caller marks a slot that holds a block (ST-FR55, DEC-581)
+5. `is_marked(storage_index) -> Result<bool, StorageError>` — reads the slot's mark alone, one byte and no integrity check
+6. `capacity()`
+7. `set_chain_configuration(block)`
+8. `load_control_data()`
 
 One further call is a method of each backend struct, not of `StorageTrait`: `load_private_key()` returns the persisted key for the node runtime → crypto path (FR54). A consumer that holds only `S: StorageTrait`, such as the blockchain module, cannot call it (BC-FR68; DEC-267).
 
@@ -317,7 +319,7 @@ For `save_block(storage_index, block, flag)`:
 4. if serialized length exceeds `MAX_BLOCK_SIZE`, return `BackendIo { code: 1 }`,
 5. zero the whole slot,
 6. copy block bytes to the beginning of the slot,
-7. write the flag byte at offset `MAX_BLOCK_SIZE` (`0x01` set, `0x00` clear).
+7. write the flag byte at offset `MAX_BLOCK_SIZE`: bit 0 the flag, the seven bits above it ones, so the slot is unmarked (`0xFF` set, `0xFE` clear; DEC-581).
 
 ## E4. Read algorithm
 
@@ -326,10 +328,11 @@ For `read_block_into(storage_index, out)`:
 1. validate `storage_index < capacity`, else return `InvalidIndex`,
 2. compute slot byte range,
 3. if `slot[0] == 0`, return `BlockAbsent`,
-4. if the flag byte is neither `0x00` nor `0x01`, return `BackendIo { code: 2 }`,
-5. check that the block area (the first `MAX_BLOCK_SIZE` bytes) frames a block,
-6. if it does not, return `BackendIo { code: 2 }`,
-7. otherwise copy the block area into `out` and return the flag.
+4. check that the block area (the first `MAX_BLOCK_SIZE` bytes) frames a block,
+5. if it does not, return `BackendIo { code: 2 }`,
+6. otherwise copy the block area into `out` and return bit 0 of the flag byte; the mark bits above it are no error, whatever they are.
+
+`mark_block` clears the seven upper bits of the flag byte; `is_marked` answers as in F10, and `false` for an empty slot, whose bytes are all zero here.
 
 ## E5. Practical meaning of memory-backend parseability
 
@@ -410,10 +413,11 @@ For `save_block(storage_index, block, flag)`:
 3. read the whole containing page into the page buffer,
 4. zero the target slot region,
 5. copy canonical block bytes into the block portion of the slot,
-6. write the flag byte at `SLOT_FLAG_OFFSET` (`0x01` set, `0x00` clear),
-7. compute `calculate_hash()` over `[0, SLOT_HASH_OFFSET)`, the fixed `MAX_BLOCK_SIZE` block region and the flag, and store it in the slot hash area,
-8. erase the whole flash page,
-9. write back the full page buffer.
+6. write the flag's value, 0 or 1, at `SLOT_FLAG_OFFSET`,
+7. compute `calculate_hash()` over `[0, SLOT_HASH_OFFSET)`, the fixed `MAX_BLOCK_SIZE` block region and the flag's value, and store it in the slot hash area,
+8. set the seven bits above the flag to ones, so the slot is unmarked (`0xFF` set, `0xFE` clear; DEC-581),
+9. erase the whole flash page,
+10. write back the full page buffer: the neighbour slot keeps its raw flag byte, its mark included.
 
 ## F7. RP2040 read algorithm
 
@@ -425,12 +429,11 @@ For `read_block_into(storage_index, out)`:
 4. extract the target slot bytes,
 5. if all slot bytes are `0xFF`, return `BlockAbsent`,
 6. read stored hash from the slot hash area,
-7. recompute hash over the fixed `MAX_BLOCK_SIZE` block area and the flag byte, in place in the page buffer,
+7. reduce the flag byte to its bit 0, then recompute the hash over the fixed `MAX_BLOCK_SIZE` block area and that value, in place in the page buffer,
 8. if hashes differ, return `IntegrityFailure`,
-9. if the flag byte is neither `0x00` nor `0x01`, return `IntegrityFailure`,
-10. check that the block area frames a block,
-11. if it does not, return `IntegrityFailure`,
-12. otherwise copy the block area into `out` and return the flag.
+9. check that the block area frames a block,
+10. if it does not, return `IntegrityFailure`,
+11. otherwise copy the block area into `out` and return the flag.
 
 ## F8. Practical meaning of RP2040 hash verification
 
@@ -445,6 +448,14 @@ It therefore verifies storage-slot integrity, not merely the logical serialized 
 Because one slot write rewrites the containing 4096-byte page, the current RP2040 behavior is page-granular in flash even though the public API is slot-granular.
 
 The flag rides in that same page program, and the API offers no flag-only write or read, so the flag costs no extra erase or program and never exists without its block (DEC-420, DEC-426).
+
+## F10. RP2040 mark algorithm
+
+`mark_block(storage_index)`: validate the index, then program `0x01` over the slot's flag byte, without an erase. A program only clears bits, so the seven upper bits become zero and the flag bit stays. Marking again changes nothing. The slot's own next save clears the mark (DEC-581).
+
+`is_marked(storage_index)`: validate the index, read the flag byte, and answer `true` when at least four of its seven upper bits are zero. Four flipped bits are needed to lose a mark or to gain one. An erased slot is unmarked.
+
+Checked on an RP2040 board in both slots of a sector, over a chip reset and a power-cycle (2026-12-23).
 
 ## Section G — `init()` Semantics
 
