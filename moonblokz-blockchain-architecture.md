@@ -332,10 +332,10 @@ impl<...> Blockchain<...> {
     // === Read-only (13) — no NextCall ===
     // Each query returns a `Result` so the FR1 / FR42 not-ready case stays distinct
     // from the domain answer (e.g. FR42 not-available); the error enums carry `NotReady`,
-    // and FR40–FR42's `Unreadable` for a slot that cannot be read (DEC-597). Bodies: Stories 10.1–10.3.
+    // and FR40–FR42's `Unreadable` for a slot that cannot be read (DEC-597). FR40's body: Story 10.1; the others: Stories 10.2, 10.3.
     pub fn query_block_by_hash<'b>(&self, hash: &[u8; 32], buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>; // FR42, the caller's buffer (DEC-601)
     pub fn query_block_by_sequence<'b>(&self, seq: u32, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>;   // FR42
-    pub fn query_transaction_state(&self, tx: &TransactionView<'_>) -> Result<TransactionState, TxStateQueryError>; // FR40, the whole transaction (DEC-596)
+    pub fn query_transaction_state(&self, tx: &TransactionView<'_>) -> Result<TransactionState, TxStateQueryError>; // FR40, the whole transaction (DEC-596): Unknown, InMempool or Confirmed { depth, is_disputed, is_final }
     pub fn query_balance(&self, node_id: u32) -> Result<NodeBalance, BalanceQueryError>;             // FR41: { balance, accumulated_vote }; UnknownNode (DEC-599)
     pub fn query_address_utxos(&self, address: &[u8; PUBLIC_KEY_SIZE], entry: impl FnMut(AddressUtxo)) -> Result<(), UtxoQueryError>; // FR41: one call of `entry` per output (DEC-600)
     pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the bytes of the FR13 addendum and of the FR43 answer, read by the node runtime in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
@@ -557,11 +557,11 @@ Note (post-genesis-redesign): construction itself is now unified in the single `
 
 ## 4. Internal module structure (Step 6 §1, §4)
 
-### 4.1 17 internal modules + `api/`
+### 4.1 16 internal modules + `api/`
 
 ```mermaid
 graph TB
-    PublicAPI["api/<br/>(public Blockchain&lt;...&gt; struct, 16 public methods;<br/>logic in 18 child modules)"]
+    PublicAPI["api/<br/>(public Blockchain&lt;...&gt; struct, 16 public methods;<br/>logic in its child modules)"]
 
     subgraph CoreOrch["Core orchestration"]
         Lifecycle["lifecycle.rs<br/>FR1-FR8, FR54, FR59"]
@@ -585,15 +585,13 @@ graph TB
         AvailableUtxo["available_utxo.rs<br/>ADR-016 per-block UTXO"]
     end
 
-    subgraph CreationQueries["Creation & queries"]
+    subgraph CreationQueries["Creation"]
         Creator["creator.rs<br/>FR44/FR45/FR47"]
         Approval["approval.rs<br/>FR12/FR15/FR27"]
-        Queries["queries.rs<br/>FR40-FR43"]
     end
 
     PublicAPI --> Lifecycle
     PublicAPI --> Intake
-    PublicAPI --> Queries
     PublicAPI --> Creator
     Intake --> StagedValidation
     Intake --> Blocks
@@ -608,12 +606,9 @@ graph TB
     Creator --> Blocks
     Creator --> SnakeChain
     Approval --> Blocks
-    Queries --> Blocks
-    Queries --> NodeInfo
-    Queries --> AvailableUtxo
 ```
 
-`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `fact` (FR71 twin fact block), `redissemination` (FR15 / FR13; Story 7.5), `chain_config` (FR7 / FR8 / FR17) and `calls` (tick, transaction entry points, queries); the outcome types are `outcomes`. Epic 8's FR44–FR47 logic reads private fields, so it goes into new `api/` children too; the top-level `creator.rs` keeps only pure types and is removed if it stays empty (DEC-266; `emit_scratch.rs` was removed by Story 8.3, DEC-447; Story 8.4 removes `scheduler.rs`, since the FR46 registry is computed, §6.7, DEC-454). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
+`api` is a directory module (Story 6.18, DEC-266). `api/mod.rs` holds the `Blockchain` struct with its private fields, the shared private types and the shared readers; the outcome types live in `api/outcomes.rs` and are re-exported, so every `crate::api::X` path is unchanged. The logic sits in child modules by FR area: `genesis`, `acquisition` (FR2 / FR3 / FR5), `restart` (FR59), `admission` (Tier 1, `receive_block`), `step` (FR6 per-block step), `forward` (Ready extension, side branches), `switch` (FR22 / FR23), `transaction_intake` (FR14), `duplicate` (the FR6 / FR14 uniqueness keys and the window duplicate scan), `mempool_drive` (FR32; Story 7.4), `window` (FR48 / FR58), `support` (FR12 / FR26), `proposer` (approval accumulation, approval evidence block), `evidence` (FR27 run rules, approval evidence Tier 3), `fact` (FR71 twin fact block), `redissemination` (FR15 / FR13; Story 7.5), `chain_config` (FR7 / FR8 / FR17), `query` (the read-only FR40–FR42 queries; Story 10.1, which removed the empty top-level `queries.rs`) and `calls` (tick, transaction entry points); the outcome types are `outcomes`. Epic 8's FR44–FR47 logic reads private fields, so it goes into new `api/` children too; the top-level `creator.rs` keeps only pure types and is removed if it stays empty (DEC-266; `emit_scratch.rs` was removed by Story 8.3, DEC-447; Story 8.4 removes `scheduler.rs`, since the FR46 registry is computed, §6.7, DEC-454). Child modules see the private fields directly; an item another child file or the `api` tests reach (a method, a free function, or a type a `pub(super)` function returns) is `pub(super)`, visible only inside `api`. The tests mirror this layout under `api/tests/`, with the shared fixtures in `api/tests/fixtures.rs`.
 
 ### 4.2 Module-by-module summary
 
@@ -633,7 +628,6 @@ The full per-module breakdown (processes / data structures / relationships / API
 | `available_utxo.rs` | ADR-016, FR3, FR51 | (operates on `BlockEntry.available_utxo` co-located) |
 | `creator.rs` | FR44/FR45/FR47 | (doc stub; the FR44 / FR45 / FR47 logic reads private fields, so it lives in `api/` children, DEC-266; the creator signs through chain-types `BlockBuilder::build_signed`; removed if it stays empty) |
 | `approval.rs` | FR12/FR15/FR27 | `ApprovalAccumulator` (ranked subgroup and serialized supports, 3 688 B Schnorr, DEC-236; built in Story 6.6, whose open seam, lifecycle predicate, approval evidence builder and FR29 step are `Blockchain` methods over private fields, in `api/proposer.rs` since Story 6.18); from Story 6.4 the ADR-015 subgroup math (seed, `node_value`, `r_eff` / `m`, rank-counting membership; encodings DEC-218), `SupportMessage` and the 45 B signed support content, and the `NonConflictRing` (16 entries of 12 B, ~192 B; Story 8.7 dropped its `kind` byte with the twin rounds, DEC-503) with the support floor `F` (DEC-219); from Story 6.5 the inbound `SupportView` and its parse (DEC-229), the `SupportDedupe` FIFO (128 × 12 B + 1 B cursor, DEC-230, DEC-231) and the FR26 intake checks; the active-set counter (DEC-213) and the dedupe cache are `Blockchain` fields |
-| `queries.rs` | FR40-FR43 | (stateless) |
 
 Twin handling (FR70–FR72; Stories 6.12, 6.13, 8.6, 8.7) adds no module and keeps no conflict state (DEC-273). The creator-signature preimage is the 90-byte `header before the signature field ‖ SHA-256(payload)`, the same bytes for the signer, which builds them in place in the block buffer, and the verifier, which copies them (`moonblokz-chain-types`, DEC-272); a twin fact block's proof shares the preimage function. Twins are ordinary siblings decided by branch value (DEC-503): Story 8.7 removed the FR70 hold from `compare_and_switch`, the twin approval rounds, their retries and the twin run in `approval_step`. The type-5 fact block is evidence only (fixed layout, DEC-504), validated as a Tier 3 cluster next to the approval-evidence check; made by an admitted fallback it is an ordinary deviation, with the deviation's run, approval and DEC-200 sibling (DEC-505). The FR72 penalty is the fact block's reset in the vote step plus an `H`-block credit drop, read through the equivocator filter in `BlockEntry` (§6.2, DEC-280); nothing is excluded from creation or from `A`. The producer side — detection as a computed creation term with no conflict state (DEC-478) and the fact-block builder — is Story 8.6; the FR40 disputed flag is 10.1.
 
@@ -748,7 +742,7 @@ next_obligation:       Option<TailObligation>, // 1 B  the next block's FR48 obl
 
 `circulating_currency` is the exact running total behind the subgroup seeds and chain-info identifier 2, exposed as `min(total, u64::MAX)` (DEC-387). The per-block step adds one byte-level delta (DEC-384) in complete projections only; every Ready entry recounts it in the active set's window walk (DEC-385); below the live position it is walked down per evaluation (DEC-386).
 
-**Stored block-table indices (DEC-594).** A slot is reused, so a field that keeps a block-table index beyond the call that read it is cleared before the slot can hold another block; where that is not possible, it is compared with the block's hash before use. A new such field is added here, with its clearing point:
+**Stored block-table indices (DEC-594).** A slot is reused, so a field that keeps a block-table index beyond the call that read it is cleared before the slot can hold another block; where that is not possible, it is compared with the block's hash before use. A new such field is added here, with its clearing point. The tests' shared check `consistent` (`api/tests/fixtures.rs`, Story 10.1) covers every row:
 
 | Field | Cleared or renewed |
 |---|---|
@@ -1183,7 +1177,7 @@ Selected high-impact decisions from the Step 5 + Step 6 + Step 7 iterations:
    - Implement `lifecycle.rs` + `scheduler.rs` (orchestration)
    - Implement `intake.rs` + `staged_validation.rs` (Tier 1 first, then 2, then 3)
    - Implement `reconciliation.rs` (most complex; depends on all of the above)
-   - Implement `creator.rs` + `approval.rs` + `queries.rs`
+   - Implement `creator.rs` + `approval.rs` + `api/query.rs`
 3. Scaffold `moonblokz-configuration` and `moonblokz-vm` per [Configuration Module Specification](./moonblokz-configuration-specification.md), which covers FR7, FR8, FR17 and FR56 in depth.
 4. Plan `moonblokz-radio-simulator` blockchain integration as a separate workstream once node firmware is functional.
 
