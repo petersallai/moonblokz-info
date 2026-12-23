@@ -224,7 +224,7 @@ The full Step 5 HTML contains 4 sequence diagrams for FR14 (transaction intake),
 
 ## 3. Public API (Step 5)
 
-### 3.1 `Blockchain<C, S, X, ...>` struct + 21 public methods
+### 3.1 `Blockchain<C, S, X, ...>` struct + 22 public methods
 
 ```rust
 pub struct Blockchain<
@@ -309,7 +309,7 @@ impl<...> Blockchain<...> {
     /// then drives the *same* FR2/FR3/FR6 acquisition spine a fresh join drives.
     pub fn initialize_from_storage(&mut self, now: u64) -> CallResult<InitOutcome>;
 
-    // === Intake (state-changing) (4) ===
+    // === Intake (state-changing) (5) ===
     pub fn receive_block(&mut self, block: BlockView<'_>, now: u64)
         -> CallResult<ReceiveBlockOutcome>;
     pub fn receive_transaction(&mut self, tx: TransactionView<'_>, now: u64)
@@ -317,7 +317,9 @@ impl<...> Blockchain<...> {
     pub fn receive_support(&mut self, s: SupportView<'_>, now: u64)
         -> CallResult<ReceiveSupportOutcome>;
     pub fn submit_local_transaction(&mut self, tx: TransactionView<'_>, now: u64)
-        -> CallResult<LocalTransactionOutcome>;   // FR55: Created / Held(reason) / Rejected(reason); NotReady outside Ready
+        -> CallResult<LocalTransactionOutcome>;   // FR55: Created / Held / Rejected(NotReady | AlreadyConfirmed | DuplicateInMempool | Invalid | MempoolFull) (DEC-604, Story 10.5)
+    pub fn receive_replenishment_request(&mut self, requester: u32, snapshot_hash_crc32s: &[u32], now: u64)
+        -> CallResult<ReplenishmentRequestOutcome>; // FR43: NotReady / Nothing / SendTransaction(hash), the bytes via mempool_transaction (DEC-602, Story 10.4)
 
     // === Tick (1) ===
     pub fn on_tick(&mut self, now: u64) -> CallResult<TickOutcome>;
@@ -329,13 +331,15 @@ impl<...> Blockchain<...> {
 
     // === Read-only (13) — no NextCall ===
     // Each query returns a `Result` so the FR1 / FR42 not-ready case stays distinct
-    // from the domain answer (e.g. FR42 not-available); the error enums carry `NotReady`.
-    pub fn query_block_by_hash(&self, hash: &[u8; 32]) -> Result<BlockView<'_>, BlockQueryError>;   // FR42
-    pub fn query_block_by_sequence(&self, seq: u32) -> Result<BlockView<'_>, BlockQueryError>;      // FR42
-    pub fn query_transaction_state(&self, tx_hash: &[u8; 32]) -> Result<TransactionState, TxStateQueryError>; // FR40
-    pub fn query_balance(&self, node_id: u32) -> Result<u64, BalanceQueryError>;                     // FR41
-    pub fn query_top_mempool_items(&self, snapshot_hash_crc32s: &[u32]) -> Option<TransactionView<'_>>; // FR43 (annotation); not-ready gating shaped in Epic 10
-    pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the FR13 addendum's bytes, read by the node runtime in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
+    // from the domain answer (e.g. FR42 not-available); the error enums carry `NotReady`,
+    // and FR40–FR42's `Unreadable` for a slot that cannot be read (DEC-597). Bodies: Stories 10.1–10.3.
+    pub fn query_block_by_hash<'b>(&self, hash: &[u8; 32], buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>; // FR42, the caller's buffer (DEC-601)
+    pub fn query_block_by_sequence<'b>(&self, seq: u32, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>;   // FR42
+    pub fn query_transaction_state(&self, tx: &TransactionView<'_>) -> Result<TransactionState, TxStateQueryError>; // FR40, the whole transaction (DEC-596)
+    pub fn query_balance(&self, node_id: u32) -> Result<NodeBalance, BalanceQueryError>;             // FR41: { balance, accumulated_vote }; UnknownNode (DEC-599)
+    pub fn query_address_utxos(&self, address: &[u8; PUBLIC_KEY_SIZE], entry: impl FnMut(AddressUtxo)) -> Result<(), UtxoQueryError>; // FR41: one call of `entry` per output (DEC-600)
+    pub fn mempool_transaction(&self, hash: &[u8; 32]) -> Option<TransactionView<'_>>; // the bytes of the FR13 addendum and of the FR43 answer, read by the node runtime in the same task; not Ready-gated, the pool is empty outside Ready (DEC-378, Story 7.5)
+    // `is_block_known`, `is_transaction_known`, `snake_chain_tail_sequence`: not built; Story 12.6 builds the ones its radio mapping needs and removes the rest
     pub fn is_block_known(&self, hash: &[u8; 32]) -> bool;
     pub fn is_transaction_known(&self, hash: &[u8; 32]) -> bool;
     pub fn current_phase(&self) -> LifecyclePhase;
@@ -420,7 +424,7 @@ impl<...> Mempool<...> {
     pub fn choose_eligible(&self, qualifies: impl FnMut(&TransactionView<'_>, u64) -> bool, draw: impl FnOnce() -> u64) -> Option<TransactionView<'_>>; // FR13: own-first uniform choice, `draw` only when one qualifies (DEC-376)
     pub fn eligible_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_;
     pub fn entries_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_; // Deferred included: FR14 key search (DEC-351)
-    pub fn top_n_for_exchange(&self, n: usize) -> impl Iterator<Item = (TransactionView<'_>, u64)> + '_;
+    pub fn top_n_for_exchange(&self, n: usize) -> impl Iterator<Item = (TransactionView<'_>, u64)> + '_; // no production caller; removed by Story 10.4 (DEC-603)
     pub fn entry_count(&self) -> u16;
     pub fn byte_usage(&self) -> u32;
 

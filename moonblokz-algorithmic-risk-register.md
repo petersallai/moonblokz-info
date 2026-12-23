@@ -176,7 +176,7 @@ The forged heads also draw parent-recovery requests (BC-FR46).
 
 ### AR-011 — Replenishment abuse
 
-Every receiver of a replenishment request answers with one transaction, and no response rate limit is specified (BC-FR43, BC-FR46). A single forged request therefore costs many transmissions. A transaction ground (about 2³² hashes) to the `hash_crc32` of a target, once held by nodes, makes them skip the target in every exchange.
+Every receiver of a replenishment request answers with one transaction (BC-FR43, BC-FR46), so a single forged request costs many transmissions. DEC-189 limits the answers to one per requester and replenishment interval. Requester identifiers are not signed, so a sender that invents identifiers gets past the limit; this residual is accepted, and the radio layer's own sending limits remain (DEC-602). A transaction ground (about 2³² hashes) to the `hash_crc32` of a target, once held by nodes, makes them skip the target in every exchange.
 
 ### AR-013 — Subgroup-seed grinding
 

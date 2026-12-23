@@ -1112,7 +1112,7 @@ Expose a practical local-facing blockchain truth surface without requiring full 
 ### Query model
 
 1. A transaction query returns exactly one of Unknown, In-mempool, or Confirmed; Confirmed also carries the active-chain depth (FR40).
-2. A node-balance query returns the current balance and accumulated vote, optionally with depth; an address query returns the address's UTXOs (FR41).
+2. A node-balance query returns the current balance and accumulated vote; an address query returns the address's UTXOs (FR41).
 3. Block queries resolve only against the current active chain, and only in Ready phase (FR42); in Collecting phase these queries report not-ready (FR1) ([Blockchain PRD](./moonblokz-blockchain-prd.md)).
 
 ### Interpretation
