@@ -2,7 +2,7 @@
 
 ## Authoritative Source Notice
 
-This document is the **authoritative source** for the `moonblokz-storage` library's functional requirements (FR1–FR54) and Non-Functional Requirements (NFR1–NFR20) as referenced throughout the rest of the MoonBlokz knowledge base.
+This document is the **authoritative source** for the `moonblokz-storage` library's functional requirements (FR1–FR55) and Non-Functional Requirements (NFR1–NFR20) as referenced throughout the rest of the MoonBlokz knowledge base.
 
 When other storage knowledge-base files (concept, algorithm, implementation) cite an FR or NFR by number, the canonical wording of that requirement lives in this file. If any other knowledge-base text appears to diverge from the content here, the divergence must be flagged explicitly per the rule in [`AGENTS.md`](./AGENTS.md), and resolution must be left to the Project Lead.
 
@@ -15,6 +15,7 @@ When other storage knowledge-base files (concept, algorithm, implementation) cit
 - The 2026-02-28 edit pass added control-plane management requirements (FR6–FR20), storage layout and capacity updates, explicit control-plane lifecycle mapping in the User Journeys, and a normalized capability-oriented phrasing style across the FR catalog.
 - **2026-10-12 update:** FR11 no longer returns the private key and FR54 adds `load_private_key()` for the node runtime → crypto path, so the blockchain module never receives the key (BC-FR68) *(Project Lead decision)*. Built in Story 6.9: `load_private_key()` is a method of each backend struct, outside `StorageTrait` (DEC-267).
 - **2026-11-10 update:** the control-plane `max_block_size` field is `u32`, so a build block capacity above 65 535 B fits it; the control-plane version stays 1 and its layout is redefined in place, because no device holds a chain. A record in the other layout fails its CRC and loads as corrupted, and the node re-initializes destructively; no migration code (DEC-226, BC Story 6.15) *(Project Lead decision)*. Built in Story 6.15.
+- **2026-12-23 update (BC Story 9.9):** FR55 — a slot can be marked in place and asked for its mark; FR26 — the hash covers the flag's value, not its raw byte (DEC-581) *(Project Lead decision)*. The blockchain uses the mark as its head mark (DEC-467). Built in Story 9.9 and checked on a board, over a power-cycle.
 - **2026-12-03 update (Story 12.4):** FR21 / FR22 — every block slot carries one caller-owned flag bit, written only in the block's own write and returned only after the slot's integrity check; there is no flag-only write or read (DEC-426); the blockchain uses it as the block's signatures-accepted flag (DEC-420). FR26 — on RP2040 the slot hash covers the block area and the flag (DEC-427). FR13 — the control-plane version stays 1 through this layout change: no format version is raised before a live chain exists (DEC-430) *(Project Lead decisions)*. Built in Story 12.4.
 
 ## Related Knowledge-Base Documents
@@ -360,7 +361,8 @@ With a 1-engineer MVP team, scope discipline is critical. Mitigate by excluding 
 
 ### Integrity & Error Semantics
 
-- FR26: Storage can recompute and verify block hash integrity on retrieval before returning block data; the verified range includes the slot's flag (on RP2040 the slot hash covers the zero-padded block area and the flag byte, DEC-427).
+- FR26: Storage can recompute and verify block hash integrity on retrieval before returning block data; the verified range includes the slot's flag (on RP2040 the slot hash covers the zero-padded block area and the flag's value, 0 or 1, not the raw byte, which also carries the mark of FR55; DEC-427, DEC-581).
+- FR55: MoonBlokz Chain Runtime can mark a stored block's slot once, without an erase (`mark_block(storage_index)`), and ask whether it is marked (`is_marked(storage_index)`), without the integrity check. The mark lies in the slot, does not change the block, the flag or the hash check, survives a save into another slot, ends with the next save into its own slot, and reads as set when at least four of its seven bits are programmed (DEC-581). Storage gives it no chain meaning (FR43).
 - FR27: Storage can return explicit integrity errors when computed and stored block hashes differ.
 - FR28: Storage can detect partial or invalid write artifacts during subsequent read/startup operations.
 - FR29: Storage can surface explicit error categories suitable for chain-level recovery decisions.

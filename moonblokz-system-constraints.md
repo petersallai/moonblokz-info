@@ -189,7 +189,7 @@ Authoritative sources: [`moonblokz-storage-algorythm.md`](./moonblokz-storage-al
 | `MAX_PAYLOAD_SIZE` | 1893 / 1909 / 1861 B | `MAX_BLOCK_SIZE − HEADER_SIZE`; per scheme, 18 / 22 / 13 node transfers or 39 / 16 / 28 balance entries per block. |
 | `HASH_SIZE` | 32 B | SHA-256 per-slot integrity hash. |
 | `FLASH_PAGE_SIZE` | 4096 B | RP2040 erase/write unit. |
-| `SLOT_SIZE_BYTES` | 2048 B | `MAX_BLOCK_SIZE + 1 + HASH_SIZE`: the zero-padded block area, the one-byte signatures-accepted flag, and the SHA-256 over both (DEC-427; built in Story 12.4). |
+| `SLOT_SIZE_BYTES` | 2048 B | `MAX_BLOCK_SIZE + 1 + HASH_SIZE`: the zero-padded block area, one byte with the signatures-accepted flag in bit 0 and the head mark in the other seven, and the SHA-256 over the block area and the flag's value (DEC-427, DEC-581; built in Stories 12.4 and 9.9). |
 | `BLOCKS_PER_PAGE` | 2 | `floor(FLASH_PAGE_SIZE / SLOT_SIZE_BYTES)`; must be ≥ 1. |
 | RP2040 flash | 2 MB | The storage region (1 320 KB: `2 MB − 728 KB code`, less 3 control-plane pages) holds 654 block slots at 2 slots per 4 KB page, all used by `MAX_BLOCKS = 654` (DEC-560, Story 9.6). Before, 800 KB were left for code and the region held 618 slots; its start moved, so a board flashed earlier must be initialised again. |
 | Empty-slot marker | `version == 0` | Reserved by chain-types for storage empty-slot detection. |

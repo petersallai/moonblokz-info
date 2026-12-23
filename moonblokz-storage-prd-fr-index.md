@@ -11,7 +11,7 @@ To read just one requirement without reading the file in full:
 
 Search by anchor rather than citing a line: anchors are stable across edits, line numbers are not.
 
-## Functional Requirements (FR1–FR54)
+## Functional Requirements (FR1–FR55)
 
 ### Storage Lifecycle Management
 | FR | Subject |
@@ -54,7 +54,8 @@ Search by anchor rather than citing a line: anchors are stable across edits, lin
 ### Integrity & Error Semantics
 | FR | Subject |
 |----|---------|
-| FR26 | Recompute and verify block hash (block area and flag) on retrieval |
+| FR26 | Recompute and verify block hash (block area and flag value) on retrieval |
+| FR55 | Mark a stored block's slot in place, without an erase, and read the mark by majority (DEC-581) |
 | FR27 | Return explicit integrity errors on hash mismatch |
 | FR28 | Detect partial or invalid write artifacts on read or startup |
 | FR29 | Surface explicit error categories for chain-level recovery |
