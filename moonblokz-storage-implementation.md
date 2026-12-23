@@ -14,7 +14,7 @@ It complements the conceptual and algorithm storage documents by identifying:
 - how the canonical block and hash crate constrains storage engineering,
 - and which implementation boundaries remain explicitly open.
 
-- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR54 / NFR1–NFR20 catalog that defines what the storage crate must do.
+- Use [moonblokz-storage-prd.md](./moonblokz-storage-prd.md) for the authoritative FR1–FR55 / NFR1–NFR20 catalog that defines what the storage crate must do.
 - Use [moonblokz-storage-architecture.md](./moonblokz-storage-architecture.md) for the authoritative crate-split, backend feature model, naming and structure patterns, and data-structure contracts.
 - Use [moonblokz-storage-concept.md](./moonblokz-storage-concept.md) for the strategic role and current conceptual trade-offs of MoonBlokz storage.
 - Use [moonblokz-storage-algorythm.md](./moonblokz-storage-algorythm.md) for the formal public API, control-plane record model, slot/page mapping rules, chain-types-derived geometry, and error semantics.
@@ -285,7 +285,7 @@ The current backend computes the stored hash over the full fixed-size block regi
 
 Engineering consequence:
 
-- the stored integrity hash covers the padded slot representation and its flag, so a corrupted flag fails the slot as `IntegrityFailure` rather than reading as set,
+- the stored integrity hash covers the padded slot representation and its flag, so a corrupted flag fails the slot as `IntegrityFailure` rather than reading as set; the mark in the same byte is outside the hash and read by majority (DEC-581),
 - and this should remain explicit in any future optimization or migration work.
 
 ## Empty-flash semantics are represented as `0xFF`
