@@ -71,7 +71,7 @@ Header: `version u8 (=1) | sequence u32 | creator u32 | mined_amount u32 | paylo
   - Window-anchored candidate: replay obligations whose dropping block precedes the segment are trusted; a UTXO input referencing a block below the anchor is trusted (declared amount included) if `≤ W` back, invalid if further [FR3, FR6, DEC-129].
   - Window-anchored candidate with earliest block `a`: a node's `av` is seeded only from its first seed source at or after `a + H`, and checks that depend on its `av` are auto-accepted before it; the `W + H` length gives every node such a seed [FR3, DEC-177]. The pass evaluates the FR48 binding wherever the dropped block lies in the segment (window-anchored: from `a + W`), and a skipped replay is exact evidence of invalidity [FR3, DEC-204].
   - `max_known_node_id` starts from the earliest balance block's `max_node_id` (0 at genesis).
-  - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (if unidentifiable: the candidate head only); return to Collecting [FR5].
+  - Failure ⇒ atomic discard of the working state; delete the earliest offending block and its descendants (for a check on a whole stretch: its last block, DEC-577; if unidentifiable: the candidate head only); reload a lost tentative configuration from a retained block [DEC-578]; return to Collecting [FR5].
 - **Ready**: intake, extension, branch selection, block production, approval.
 
 ## 5. Block intake and validity
