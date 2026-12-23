@@ -233,7 +233,7 @@ pub struct Blockchain<
     X: ChainConfigTrait,
     const MAX_NODES: usize,                  // 1000
     const SNAKE_CHAIN_LENGTH_MAX: u32,       // 504 — capacity; the active W is chain-config
-    const MAX_BLOCKS: usize,                 // 604 (654 from Story 9.6, DEC-560)
+    const MAX_BLOCKS: usize,                 // 654 (DEC-560)
     const MAX_BRANCH_COUNT: usize,           // 40
     const AVAILABLE_UTXO_BYTES: usize,       // 4 (DEC-318; replaces the unread MAX_BLOCK_UTXO_OUTPUT = 256 in Story 7.1)
     const MEMPOOL_COMPACT_BYTES: usize,      // 20160 — the owned Mempool field's capacity (DEC-351, Story 7.3)
@@ -645,7 +645,7 @@ As built (Story 6.0), the Tier 2 + Tier 3 per-block step and the Ready forward-e
 | `SNAKE_CHAIN_LENGTH_MAX` | 504 | user-set; **capacity** of the active-chain window. The window length actually in force, `W`, is chain configuration (FR56) and must satisfy `W ≤ SNAKE_CHAIN_LENGTH_MAX`, checked at chain-config acceptance per FR8. A node whose capacity is below the chain's `W` cannot participate; above it, the node uses only the first `W` entries. Same capacity-versus-requirement pattern as `AVAILABLE_UTXO_BYTES · 8` and `max_block_utxo_output`. |
 | `H` (verification horizon) | — | **Not a const generic.** Chain configuration since DEC-160 (`verification_horizon`, ID 30, literal-only, default 50): `1 ≤ H < W` (DEC-207, so every admitted switch has its common ancestor in the window) and `H ≥ 3` with the clean-slot spacing `K = clean_slot_spacing(H)` (`⌊H/2⌋` from `H = 6`, else `H`; configuration crate) dividing `W` (check 21, so the FR48 clean slots line up with every tail drop, DEC-265, DEC-502; the halved spacing ends a deviation run within `K` positions, so a twin fact block it delays still lands while the other twin is held, DEC-506), and chain-config acceptance requires `W + 2·H ≤ MAX_BLOCKS` (passed as `BuildLimits::max_blocks`), so the window, the horizon and one side branch of depth `H` fit. FR58 also makes it the maximum chain-switch depth. Read from the held configuration at its point of use, never cached (Story 6.14; it replaced Story 6.3's seam returning the default 50, DEC-166, DEC-204). |
 | `MAX_BLOCK_SIZE` | 2015 | **Build tier feature, not a const generic**: `moonblokz-chain-types` selects it by exactly one size-tier feature (`block-size-2015`, the default, or `block-size-65536`), which every dependent forwards (DEC-220, DEC-221, DEC-425). 2015 since Story 12.4 (was 2016), so an rp2040 slot holds the block, the signatures-accepted flag and the full hash in 2048 B (DEC-419). The build's block capacity: it sizes every block buffer and storage slot, and acceptance requires the chain's `block_size_limit ≤ MAX_BLOCK_SIZE` (`BuildLimits::block_size_max`, DEC-227); a larger block is refused locally and is never exact evidence of invalidity (DEC-225). The ~2 KB block-buffer figures in this document are the reference tier's. |
-| `MAX_BLOCKS` | 604; 654 = `W + 3·H` from Story 9.6 (DEC-560) | within the RP2040 flash storage capacity (618 slots, 654 from Story 9.6; DEC-551); also the capacity that bounds `W + 2·H` at chain-config acceptance (`BuildLimits::max_blocks`, DEC-160) — the defaults 504 + 2 · 50 fill 604 exactly; with `MAX_NODES` it is also bounded by the branch-value proof `MAX_BLOCKS · VALUE_CAP ≤ u64::MAX`, so `MAX_BLOCKS · MAX_NODES` stays below about 8.6 · 10⁷ (§6.4, DEC-264) |
+| `MAX_BLOCKS` | 654 = `W + 3·H` (DEC-560) | exactly the RP2040 flash storage capacity (654 slots); also the capacity that bounds `W + 2·H` at chain-config acceptance (`BuildLimits::max_blocks`, DEC-160) — the defaults need 504 + 2 · 50 = 604; with `MAX_NODES` it is also bounded by the branch-value proof `MAX_BLOCKS · VALUE_CAP ≤ u64::MAX`, so `MAX_BLOCKS · MAX_NODES` stays below about 8.6 · 10⁷ (§6.4, DEC-264) |
 | `MAX_BRANCH_COUNT` (chain_heads_max_capacity) | 40 | Collecting-phase branch headroom |
 | `MEMPOOL_COMPACT_BYTES` | 20160 | ~10 × MAX_BLOCK_SIZE; at least `MAX_BLOCK_SIZE` (FR56, DEC-223); a `Blockchain` const generic passed to its `Mempool` field (DEC-351) |
 | `MEMPOOL_MAX_ENTRIES` | 128 | conservative; a `Blockchain` const generic like `MEMPOOL_COMPACT_BYTES` (DEC-351) |
@@ -950,6 +950,7 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), here after
 
 - **FR9 Tier 1/2/3** → `staged_validation.rs` with crypto handle through `bc.crypto.verify`
 - **FR19 chain_heads** → `chain_heads.rs` + the FR46 registry's parent-recovery term (§6.7)
+- **FR19 / FR57 eviction** → `api/eviction.rs`: the one victim policy of both tables and of the restart (Story 9.6); `chain_heads.rs` keeps the table mechanics only
 - **FR23 chain-switch** → `Blockchain::switch_toward` in `api/switch.rs` (backward + forward walk; DEC-153, DEC-171), its admission rule in `reconciliation::switch_admitted`
 - **FR45 block creation** → the FR45 assembly in an `api/` child, reached from `on_tick` only (DEC-406; the signature through `BlockBuilder::build_signed` inside blockchain)
 - **FR50 balance replay coverage** → `node_info.seed_source_idx` per-node SoA projection
@@ -1073,7 +1074,7 @@ When a deployment selects the BLS crypto backend, the default const-generic valu
 
 ### 12.2 RP2040 profiles per scheme
 
-Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.py --scheme S`): each BLS variant fixes `MAX_NODES` at the largest count whose static RAM, its own blockchain stack (§8) and the rest of the §7.3 allocation fit 264 KB; `SNAKE_CHAIN_LENGTH_MAX` 500, `MAX_BLOCKS` 600, `MAX_BRANCH_COUNT` 40 and `MAX_BLOCK_UTXO_OUTPUT` 256 stay. Re-fitted after Story 6.6's accumulator (356 → 330, 291 → 211), and `bls-min-sig` after Story 6.7's approval evidence check (330 → 258, Core 1 49 → 57 KiB; DEC-263). Since Story 12.1 the profiles live in the board binary, which instantiates the blockchain, and are fitted on its own build (DEC-297, DEC-300; table below).
+Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.py --scheme S`): each BLS variant fixes `MAX_NODES` at the largest count whose static RAM, its own blockchain stack (§8) and the rest of the §7.3 allocation fit 264 KB; `SNAKE_CHAIN_LENGTH_MAX` 500, `MAX_BLOCKS` 600 (654 since Story 9.6), `MAX_BRANCH_COUNT` 40 and `MAX_BLOCK_UTXO_OUTPUT` 256 stay. Re-fitted after Story 6.6's accumulator (356 → 330, 291 → 211), and `bls-min-sig` after Story 6.7's approval evidence check (330 → 258, Core 1 49 → 57 KiB; DEC-263). Since Story 12.1 the profiles live in the board binary, which instantiates the blockchain, and are fitted on its own build (DEC-297, DEC-300; table below).
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
@@ -1083,7 +1084,7 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits are 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 
-Node flash stays far inside the ~800 KB left for code beside the block slots, so `MAX_BLOCKS = 604` (DEC-551) keeps its headroom.
+Story 9.6's 654 block slots (DEC-560) add 2 600 B of static RAM; its build has margins of 18 204 / 17 788 / 18 104 B (schnorr / `bls-min-sig` / `bls-min-pk`) and largest fits of 1 356 / 414 / 485 nodes, at 185 / 259 / 254 KB of flash. Node flash stays far inside the 728 KB left for code beside the block slots.
 
 **`bls-min-pk` fits fewer nodes than `bls-min-sig` on the RP2040.** The earlier estimates (about 450–500 nodes min-sig, 700–800 min-pk; min-pk about 263 KB at 1 000 nodes) assumed a 24 KB Core 1 for both. Min-pk's hash-to-G2 signing (`process_genesis` 56 552 B) forces the deeper blockchain stack (70 against 57 KiB of Core 1 in the probe model; 72 380 against 57 410 B required on Core 0 since Story 12.2), which outweighs its halved key array: 211 nodes against 258. Min-pk is therefore not the better RP2040 BLS variant, as was expected.
 
