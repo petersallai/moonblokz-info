@@ -205,7 +205,7 @@ The blockchain takes one 32-byte construction seed, `node_seed`, as a parameter 
 | `mempool` | FR33 random eviction (DEC-090) | `Mempool` (`init` takes the `[u8; 32]` sub-seed) |
 | `support-dedupe` | FR26 relay-dedupe salt, the sub-seed's first 8 bytes (DEC-230) | `SupportDedupe` |
 | `redissemination` | FR13 re-dissemination choice (DEC-310, DEC-376) | `Blockchain`, a 32 B Xoshiro256PlusPlus |
-| `exchange` | FR43 exchange responder | Story 10.4 |
+| `exchange` | FR43 replenishment responder: the choice of the transaction to send (DEC-603) | `Blockchain`, a 32 B Xoshiro256PlusPlus |
 | `replenishment` | FR46 replenishment request: the uniform `[0, ID 22]` delay of the first request after each drop below the threshold (DEC-461) | `Blockchain`, an 8 B `SplitMix64` |
 
 A new randomized consumer adds a label here. **Never seeded**, because consensus or reproducibility depends on them: the ADR-015 approval subgroup (chain-derived, DEC-192), FR38 creator order, FR50 replay order (DEC-201 dropped its `replay` sub-seed), FR45 assembly order, FR19 parent-recovery selection, and signing (BIP-340 with zero auxiliary randomness, DEC-235; BLS is deterministic).
@@ -319,7 +319,7 @@ impl<...> Blockchain<...> {
     pub fn submit_local_transaction(&mut self, tx: TransactionView<'_>, now: u64)
         -> CallResult<LocalTransactionOutcome>;   // FR55: Created / Held / Rejected(NotReady | AlreadyConfirmed | DuplicateInMempool | Invalid | MempoolFull) (DEC-604, Story 10.5)
     pub fn receive_replenishment_request(&mut self, requester: u32, snapshot_hash_crc32s: &[u32], now: u64)
-        -> CallResult<ReplenishmentRequestOutcome>; // FR43: NotReady / Nothing / SendTransaction(hash), the bytes via mempool_transaction (DEC-602, Story 10.4)
+        -> CallResult<ReplenishmentRequestOutcome>; // FR43: NotReady / Nothing / SendTransaction(hash), the bytes via mempool_transaction (DEC-602); built in Story 10.4 (`api/exchange.rs`)
 
     // === Tick (1) ===
     pub fn on_tick(&mut self, now: u64) -> CallResult<TickOutcome>;
@@ -422,10 +422,12 @@ impl<...> Mempool<...> {
     pub fn clear_verified(&mut self);                                  // each undo of the active head (DEC-364)
     pub fn deferred_from(&self, slot: usize) -> Option<(usize, TransactionView<'_>, bool)>; // FR15 cursor: the first Deferred entry at or after `slot`, with its scan-pending mark (DEC-371, DEC-373)
     pub fn settle_deferred(&mut self, slot: usize, promote: bool, verified: bool); // FR15: Promoted or Remains-Deferred, ORs the verified bit, clears scan-pending (DEC-374)
-    pub fn choose_eligible(&self, qualifies: impl FnMut(&TransactionView<'_>, u64) -> bool, draw: impl FnOnce() -> u64) -> Option<TransactionView<'_>>; // FR13: own-first uniform choice, `draw` only when one qualifies (DEC-376)
+    pub fn choose_eligible(&self, prefer_own: bool, qualifies: impl FnMut(&TransactionView<'_>, u64, u32) -> bool, draw: impl FnOnce() -> u64) -> Option<TransactionView<'_>>; // uniform choice, `draw` only when one qualifies: own-first for FR13 (DEC-376), without preference for FR43 (DEC-603); the closure gets the stored fee and `hash_crc32`
+    pub fn lowest_fee_per_byte_where(&self, pred: impl FnMut(u32) -> bool) -> Option<(u64, usize)>; // fee and length of the cheapest entry whose `hash_crc32` `pred` accepts, Deferred included: FR43's floor (Story 10.4)
+    pub fn top_after(&self, cursor: Option<usize>) -> Option<(usize, TransactionView<'_>)>; // the FR45 priority order, resumable: the fill and the snapshot (Stories 8.3, 8.4)
+    pub fn hash_crc32_at(&self, slot: usize) -> Option<u32>;           // the stored value of a slot `top_after` returned (DEC-461)
     pub fn eligible_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_;
     pub fn entries_iter(&self) -> impl Iterator<Item = TransactionView<'_>> + '_; // Deferred included: FR14 key search (DEC-351)
-    pub fn top_n_for_exchange(&self, n: usize) -> impl Iterator<Item = (TransactionView<'_>, u64)> + '_; // no production caller; removed by Story 10.4 (DEC-603)
     pub fn entry_count(&self) -> u16;
     pub fn byte_usage(&self) -> u32;
 
@@ -435,9 +437,9 @@ impl<...> Mempool<...> {
 }
 ```
 
-Built in Story 7.4 (`moonblokz-mempool` `src/lib.rs`): `remove_where`, `defer_where`, `clear`, `verified_by_hash`, `clear_verified` and `try_add`'s `is_verified`; the top-N iterator iterates by strict succession (DEC-368); `confirm_by_block_acceptance` and the stored expiry are removed (DEC-363). The blockchain drives them from `api/mempool_drive.rs`: `Blockchain::confirm_in_mempool` (step (2) through `confirms` in `api/duplicate.rs`, then DEC-366's `defer_where` through `shares_utxo_input`), called by `commit_block`; `readd_to_mempool` (`clear_verified`, then step (1), skipping a transaction whose key an entry already holds, through `same_key`, DEC-370), called by `undo_committed_block`; `expire_mempool` (step (3) through `expired`, over the window functions `anchor_outside` / `utxo_outside` that `api/step.rs` shares with the step), called by `promote_head_extension`, `commit_switch` and `restore_original`. `reenter_collecting` calls `clear`, `classify_and_admit` passes `is_verified = !is_deferred`, and `signatures_known_valid` in `api/step.rs` consults `verified_by_hash`.
+Built in Story 7.4 (`moonblokz-mempool` `src/lib.rs`): `remove_where`, `defer_where`, `clear`, `verified_by_hash`, `clear_verified` and `try_add`'s `is_verified`; the priority walk, today `top_after`, goes by strict succession (DEC-368); `confirm_by_block_acceptance` and the stored expiry are removed (DEC-363). The blockchain drives them from `api/mempool_drive.rs`: `Blockchain::confirm_in_mempool` (step (2) through `confirms` in `api/duplicate.rs`, then DEC-366's `defer_where` through `shares_utxo_input`), called by `commit_block`; `readd_to_mempool` (`clear_verified`, then step (1), skipping a transaction whose key an entry already holds, through `same_key`, DEC-370), called by `undo_committed_block`; `expire_mempool` (step (3) through `expired`, over the window functions `anchor_outside` / `utxo_outside` that `api/step.rs` shares with the step), called by `promote_head_extension`, `commit_switch` and `restore_original`. `reenter_collecting` calls `clear`, `classify_and_admit` passes `is_verified = !is_deferred`, and `signatures_known_valid` in `api/step.rs` consults `verified_by_hash`.
 
-Story 7.5 retires `recheck_eligibility` (DEC-314) and adds the FR15 cursor and the FR13 choice. Index slots are stable across an FR15 pass: neither `deferred_from` nor `settle_deferred` compacts, and DEC-373's removal moves buffer offsets, never an entry's slot. `choose_eligible` passes each non-Deferred entry with its stored fee to the blockchain's qualification closure and picks `draw() % count` in slot order among the qualifying own entries if any, else among all; the fee rule lives in the blockchain, the own rule and the draw in the crate, which already owns `is_own` (FR30, DEC-376).
+Story 7.5 retires `recheck_eligibility` (DEC-314) and adds the FR15 cursor and the FR13 choice. Index slots are stable across an FR15 pass: neither `deferred_from` nor `settle_deferred` compacts, and DEC-373's removal moves buffer offsets, never an entry's slot. `choose_eligible` passes each non-Deferred entry with its stored fee and `hash_crc32` to the blockchain's qualification closure and picks `draw() % count` in slot order among the qualifying own entries if any, else among all; Story 10.4 made the own preference a parameter, off for FR43 (DEC-603). FR13 and FR43 share the loop that judges the chosen entry, marks a refused one Deferred and draws again (`draw_valid` in `api/redissemination.rs`); the fee rule lives in the blockchain, the own rule and the draw in the crate, which already owns `is_own` (FR30, DEC-376).
 
 ### 3.4 Vote sub-crate API
 
@@ -860,7 +862,7 @@ pub struct VoteEngine<const MAX_NODES: usize> {
 | Active-set membership counter (DEC-185, DEC-213) + tail creator | 1000 × 2 B + 4 B | 2 004 |
 | Exclusion markers: none — the late-node hold is a per-node `u8` count in `VoteEngine`, counted with it (DEC-337, DEC-338); FR72 needs none (DEC-279, DEC-280) | — | 0 |
 | Circulating currency (7.6, DEC-192; an exact `u128`, exposed as `min(total, u64::MAX)`, DEC-387) | u128 | 16 |
-| Replenishment requester LRU (DEC-189) | ~32 × 12 B; sized by 10.4 | ~384 |
+| Replenishment answers (DEC-189; a ring, the oldest leaves, Story 10.4) + FR43 `exchange` stream (DEC-377) | 32 × 12 B + 1 B cursor, padded to 8 B, + 32 B | 424 |
 | Non-conflict ring (DEC-198, DEC-219) + support floor `F` | 16 × 13 B (256 B if padded) + 4 B | 212 |
 | Support-relay dedupe FIFO (DEC-199, DEC-231, DEC-230 salt) | 128 × 12 B + 1 B cursor + 8 B salt | 1 545 |
 | BlockTable | 600 × 52 B (80 B before Story 7.1's 4-byte bitfield, DEC-318) | 31 200 |
