@@ -11,7 +11,7 @@ The broader blockchain boundary already separates internal chain complexity from
 ### Decision
 The local query surface of `moonblokz-blockchain` is **active-chain-centered** by default: queries resolve only against the active chain, expose simple `Unknown / In-mempool / Confirmed` statuses, optional active-chain depth, and balance / UTXO views — they are not a full branch-observability API.
 
-The 12 read-only public methods that realize this surface (and their depth semantics) are normative in [`moonblokz-blockchain-architecture.md`](../moonblokz-blockchain-architecture.md) §3.1 and `queries.rs` (§4.2); the per-query outcome contracts are normative in [PRD](../moonblokz-blockchain-prd.md) FR40 (transaction state), FR41 (balance / UTXO), FR42 (block retrieval), FR43 (top-mempool exchange).
+The 12 read-only public methods that realize this surface (and their depth semantics) are normative in [`moonblokz-blockchain-architecture.md`](../moonblokz-blockchain-architecture.md) §3.1 and `api/query.rs` (§4.2); the per-query outcome contracts are normative in [PRD](../moonblokz-blockchain-prd.md) FR40 (transaction state), FR41 (balance / UTXO), FR42 (block retrieval), FR43 (top-mempool exchange).
 
 ### Consequences
 #### Positive

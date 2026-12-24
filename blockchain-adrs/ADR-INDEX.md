@@ -128,7 +128,7 @@ These ADRs settle the main architectural direction. Their downstream design work
 2. **Detailed chain-switch reconciliation invariants** — addressed in architecture §4.2 (`reconciliation.rs` module) covering the backward-walk + forward-walk workflow; the FR-anchor is PRD FR23 / FR39.
 3. **Verification-horizon sizing and retained-information policy** — addressed in architecture §5 (`H` is chain configuration, default 50, not a const generic; DEC-160) and the snake_chain bounded-retention model (chain-configured `W`, default 500, bounded by the `SNAKE_CHAIN_LENGTH_MAX` capacity); the FR-anchor is PRD FR58.
 4. **Bounded UTXO carry-forward policy and saturation handling** — addressed in architecture §6.2 (co-located available-UTXO bitfield per `BlockEntry`) and §4.2 (`available_utxo.rs`); ADR-013 + ADR-016 remain the conceptual anchors. FR52 ("no UTXO saturation detection") remains an explicit MVP-skip.
-5. **Query payload definitions and depth semantics** — addressed in architecture §3.1 (12 read-only public methods on `Blockchain<...>`) and §4.2 (`queries.rs` module).
+5. **Query payload definitions and depth semantics** — addressed in architecture §3.1 (12 read-only public methods on `Blockchain<...>`) and §4.2 (`api/query.rs`).
 6. **Vote-target input contract from the scoring module** — partly open. The scoring-module ↔ blockchain-vote-module boundary is settled in PRD FR55, but the exact `scoring_module` API surface remains a separate design artifact yet to be authored.
 7. **Mode-specific shared versus distinct data structures** — addressed in architecture §3.2 (three-type Owned + View + Builder model) and §6.6 (`EmitScratch` outcome view source).
 
@@ -141,7 +141,7 @@ Based on the accepted ADR set:
 1. **Chain Knowledge Core architecture note** — **DONE.** Superseded by [`../moonblokz-blockchain-architecture.md`](../moonblokz-blockchain-architecture.md).
 2. **Chain-switch reconciliation design note** — **DONE.** Covered by architecture §4.2 (`reconciliation.rs` module) and PRD FR23 / FR39.
 3. **Bounded UTXO preservation design note** — **DONE.** Covered by architecture §6.2 (co-located available-UTXO bitfield) and ADR-016.
-4. **Local query contract note** — **DONE.** Covered by architecture §3.1 (read-only API surface) and §4.2 (`queries.rs`).
+4. **Local query contract note** — **DONE.** Covered by architecture §3.1 (read-only API surface) and §4.2 (`api/query.rs`).
 5. **Scoring module vote-target selection input contract** — still open. The scoring-module is explicitly outside the `moonblokz-blockchain` boundary (ADR-002 + PRD FR55), and its concrete API contract belongs to a separate design artifact yet to be authored.
 
 ---
