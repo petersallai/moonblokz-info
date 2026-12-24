@@ -408,7 +408,7 @@ This is another example of MoonBlokz favoring staged reconstruction over instant
 
 ## Local Query Surface as a Product Boundary
 
-The local side of the blockchain module is not only for debugging or maintenance; it is also the foundation of a future payment-facing interface. It answers only from the active chain and the mempool: transaction status (Unknown, In-mempool, or Confirmed with active-chain depth), node balance with optional depth, address UTXOs, and active-chain block retrieval. Outside Ready phase it reports not-ready ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR1, FR40–FR42).
+The local side of the blockchain module is not only for debugging or maintenance; it is also the foundation of a future payment-facing interface. It answers only from the active chain and the mempool: transaction status (Unknown, In-mempool, or Confirmed with active-chain depth), node balance with the accumulated vote, the unspent outputs of an address, and active-chain block retrieval. Outside Ready phase it reports not-ready ([Blockchain PRD](./moonblokz-blockchain-prd.md) FR1, FR40–FR42).
 
 This keeps the internal block-tree and staged-validation complexity inside the blockchain module while still exposing a useful operational truth surface to higher-level local consumers.
 
