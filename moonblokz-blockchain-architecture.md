@@ -333,6 +333,7 @@ impl<...> Blockchain<...> {
     // Each query returns a `Result` so the FR1 / FR42 not-ready case stays distinct
     // from the domain answer (e.g. FR42 not-available); the error enums carry `NotReady`,
     // and FR40–FR42's `Unreadable` for a slot that cannot be read (DEC-597). FR40's body: Story 10.1; FR41's: Story 10.2; FR42's: Story 10.3.
+    // FR42 serves the window and the horizon (DEC-611); `NotAvailable` covers unknown, side-branch and no longer held.
     pub fn query_block_by_hash<'b>(&self, hash: &[u8; 32], buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>; // FR42, the caller's buffer (DEC-601)
     pub fn query_block_by_sequence<'b>(&self, seq: u32, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Result<BlockView<'b>, BlockQueryError>;   // FR42
     pub fn query_transaction_state(&self, tx: &TransactionView<'_>) -> Result<TransactionState, TxStateQueryError>; // FR40, the whole transaction (DEC-596): Unknown, InMempool or Confirmed { depth, is_disputed, is_final }
