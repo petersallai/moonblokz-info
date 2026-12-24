@@ -31,7 +31,7 @@ This register currently consolidates gaps already documented in:
 
 ### OG-001 — Regional LoRa duty-cycle limit
 
-The constraints reference records LoRa packet and airtime assumptions but states that no regional duty-cycle number is documented anywhere. The open item is not a disagreement between documents; it is missing deployment-specific constraint data.
+The constraints reference records LoRa packet and airtime assumptions but states that no regional duty-cycle number is documented anywhere. The open item is not a disagreement between documents; it is missing deployment-specific constraint data. It is settled before the first installable release (Epic 13; [DEC-613](./moonblokz-decision-register.md)).
 
 ### OG-002 — Flash wear-lifetime
 
