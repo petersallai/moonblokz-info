@@ -491,6 +491,8 @@ impl<const MAX_NODES: usize> VoteEngine<MAX_NODES> {
 
 The introspection getters (`current_capacity_bytes`, `max_capacity_bytes`, similar mempool/vote/blocks accessors) are **feature-gated** behind `#[cfg(feature = "introspection")]`. Default build excludes them. The simulator + telemetry CLI enable the feature for observability; production firmware excludes them to minimize binary size.
 
+**Logging (FR64)** is the second gate that may change a build without changing behavior: a feature per crate, the blockchain's turning on those of the mempool and the vote crate (DEC-626). The `cfg` of the logging feature stands in one logging module, which holds the record macros and the cause type; the cause type travels in internal results (a refused extension, a refused creation, a switch that is not taken) and has size zero when logging is off. The accessors show state, the records show events. Conditional compilation other than these two gates is refused by a test in the blockchain crate (FR62, DEC-634).
+
 ### 3.6 Boot modes — genesis / join / restart
 
 Construction is a single infallible in-place constructor, `init`, used by **every** node regardless of boot mode. The role-specific bootstrap then runs as a follow-up on the constructed instance. For node #0 that follow-up is the genesis bootstrap `process_genesis` (below). Join and restart share one follow-up, `initialize_from_storage(now)` (Story 5.10): empty storage is a fresh join, a populated store the FR59 restart.
@@ -999,29 +1001,13 @@ The blockchain design is **fully compatible** with the existing `moonblokz-radio
 | No `'static` requirement | Sync API + owned `Blockchain` instance — no `'static` queues, no globals | ✓ |
 | Multiple parallel instances | Const-generic + owned struct — independent `Blockchain::<...>::init(&mut slot, ...)` (into a local `MaybeUninit` slot) per simulated node | ✓ |
 | No alloc dependency | heapless / array / const-generic everywhere | ✓ |
-| External crates (crypto, storage) trait-based | Simulator can supply mock implementations | ✓ |
+| Storage backend trait-based | The simulator supplies its own storage; the signature scheme is the same as on the device (FR62, DEC-634) | ✓ |
 | Deterministic sync execution | Sync API + monotonic `now: u64` input → replay-friendly (FR63) | ✓ |
 | Compile-time backend variability | Const-generic params + crypto feature flag | ✓ |
 
-**Integration sketch** (post-Step 8, not in scope for this architecture):
+**Integration** (Story 12.11): each simulated node is one task that calls `moonblokz_node_runtime`'s `run` (§1.4), as the firmware does, with the simulator's storage, radio and time driver. The `Blockchain` in it owns its mempool and vote engine. A wrapper around the task's future sets the current node before each poll and restores it after, so the logger can prefix the node's records (DEC-626); it relies on all simulated nodes sharing one executor thread.
 
-```rust
-// moonblokz-radio-simulator (std host)
-struct SimNode {
-    blockchain: Blockchain<MockCrypto, MockStorage, MockChainConfig, MAX_NODES_SIM, ...>,
-    mempool:    Mempool<...>,
-    vote:       VoteEngine<MAX_NODES_SIM>,
-}
-
-async fn node_task(mut node: SimNode, mut rx: Receiver<Event>) {
-    loop {
-        match select(rx.next(), Timer::at(next_due)).await {
-            Either::First(ev) => handle_outcome(node.blockchain.receive_block(ev.view(), now), &mut node).await,
-            Either::Second(_) => handle_outcome(node.blockchain.on_tick(now), &mut node).await,
-        }
-    }
-}
-```
+**Parity check** (Story 11.5, DEC-633): the RP2040 bench replays recorded sequences on the board and on the host and compares a digest of each complete outcome with its `NextCall`, and of the query answers at the end. It is the only run that shows a fault of the 32-bit `usize`. The replay test inside the crate compares every field, on the host only (DEC-632).
 
 **Critical**: the blockchain never requires `'static` queues, so no `Box::leak()` is needed on the blockchain state (the simulator already uses `Box::leak()` for radio queues — that's a radio-lib requirement, not a blockchain one).
 
