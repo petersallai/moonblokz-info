@@ -320,7 +320,7 @@ impl<...> Blockchain<...> {
     pub fn receive_support(&mut self, s: SupportView<'_>, now: u64)
         -> CallResult<ReceiveSupportOutcome>;
     pub fn submit_local_transaction(&mut self, tx: TransactionView<'_>, now: u64)
-        -> CallResult<LocalTransactionOutcome>;   // FR55: Created / Held / Rejected(NotReady | AlreadyConfirmed | DuplicateInMempool | Invalid | MempoolFull) (DEC-604, Story 10.5)
+        -> CallResult<LocalTransactionOutcome>;   // FR55: Created / Held / Rejected(NotReady | AlreadyConfirmed | DuplicateInMempool | Invalid | MempoolFull) (DEC-604); one root with receive_transaction, NotReady also when the node left Ready during the call (DEC-619); built in Story 10.5
     pub fn receive_replenishment_request(&mut self, requester: u32, snapshot_hash_crc32s: &[u32], now: u64)
         -> CallResult<ReplenishmentRequestOutcome>; // FR43: NotReady / Nothing / SendTransaction(hash), the bytes via mempool_transaction (DEC-602); built in Story 10.4 (`api/exchange.rs`)
 
@@ -388,6 +388,12 @@ pub enum ReceiveBlockOutcome {
 pub enum ReceiveSupportOutcome {                                   // FR26 (Story 6.5, DEC-229) — no payload (FR10 minimal response)
     Accepted,                                                         // relay: the node runtime reports NewSupportAdded to the radio layer
     Rejected,                                                         // drop, no relay (also a SupportView::from_bytes None)
+}
+
+pub enum LocalTransactionOutcome {                                 // FR55 (Story 10.5, DEC-604)
+    Created,                                                          // in the mempool, ordinary
+    Held,                                                             // in the mempool, Deferred (FR14, FR15)
+    Rejected(LocalRejectReason),                                      // not in the mempool: NotReady (DEC-619) / AlreadyConfirmed / DuplicateInMempool / Invalid / MempoolFull
 }
 
 // Similar for ReceiveTransactionOutcome, InitOutcome.
