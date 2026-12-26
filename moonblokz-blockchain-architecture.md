@@ -915,12 +915,12 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), the table 
 | blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 123 464 | 101 448 | 88 072 | measured (node ELF; the mempool 23 280 B, §6.8) |
 | node statics (USB console, executor pools, channels) | 9 464 | 9 464 | 9 464 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation |
-| Core 0 main stack (blockchain task), required | 37 190 | 59 830 | 72 710 | §8, node-ELF peak × 1.25 |
+| Core 0 main stack (blockchain task), required | 37 190 | 59 920 | 72 710 | §8, node-ELF peak × 1.25 |
 | moonblokz-radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | moonblokz-crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **254 086** | **254 710** | **254 214** | |
-| **Margin** (270 336 − total) | **16 250** ✅ | **15 626** ✅ | **16 122** ✅ | |
+| **Total** | **254 086** | **254 800** | **254 214** | |
+| **Margin** (270 336 − total) | **16 250** ✅ | **15 536** ✅ | **16 122** ✅ | |
 
 **Radio figure:** `memory-config-medium` is counted at its source-confirmed ~60 KB (`moonblokz-radio-lib` README + `lib.rs` profile consts); an earlier ~30-40 KB estimate under-counted it and made the BLS default appear feasible.
 
@@ -1086,9 +1086,9 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 190 B | 123 464 B | 190 468 B | 16 250 B ✅ |
-| `bls-min-sig` | 258 | 59 830 B | 101 448 B | 264 652 B | 15 626 B ✅ |
-| `bls-min-pk` | 211 | 72 710 B | 88 072 B | 260 108 B | 16 122 B ✅ |
+| Schnorr (default) | 1 000 | 37 190 B | 123 464 B | 190 816 B | 16 250 B ✅ |
+| `bls-min-sig` | 258 | 59 920 B | 101 448 B | 265 004 B | 15 536 B ✅ |
+| `bls-min-pk` | 211 | 72 710 B | 88 072 B | 260 452 B | 16 122 B ✅ |
 
 The table is the node build with `logging` after Story 11.1 (2026-12-26). The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits after Story 7.5 were 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 
