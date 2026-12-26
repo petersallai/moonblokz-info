@@ -180,11 +180,14 @@ The current startup path uses a custom `TeeLogger` around `env_logger`.
 This allows the application to:
 
 - emit normal logs,
-- capture `moonblokz_radio_lib` logs in memory,
+- capture the log lines of the running node in memory, each with the node's identifier beside the text,
+- put the identifier, `[<id>]`, in front of each line that is printed,
 - drain them inside the simulation loop,
 - and attach them to the corresponding node history.
 
 This is important because the simulator does not rely only on explicit queue events for observability. It also treats log capture as part of runtime introspection.
+
+The log calls do not contain the identifier (DEC-626). `moonblokz_radio_lib::node_scope::in_node` wraps the future of a node's task: it sets the current node before every poll and restores the previous one after it, and the logger asks `current_node()`. A line written outside a node has no prefix and is not captured.
 
 ## Scene Model Implementation Notes
 
