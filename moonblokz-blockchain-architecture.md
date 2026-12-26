@@ -527,7 +527,7 @@ pub struct GenesisBlocks {
 //   StartedCollecting                 // no block and no configuration - fresh join
 //   ResumedReady                      // rebuilt, and the spine reached Ready
 //   ResumedCollecting                 // rebuilt, no candidate qualified yet
-//   Rejected(RestartRejectReason)     // control plane unreadable (DEC-646) / config unusable / no usable block
+//   Rejected(RestartRejectReason)     // control plane unreadable (DEC-646) / config unusable / no usable block (DEC-651)
 // `ResumedCollecting` is deliberately not called `ResumedProcessing`: FR59
 // persists no phase and the node is in Collecting, so that name would
 // contradict the state it reports.
@@ -767,7 +767,9 @@ next_obligation:       Option<TailObligation>, // 1 B  the next block's FR48 obl
 | `NodeInfo.seed_source_idx` | the tail release writes `SEED_SOURCE_RELEASED` (DEC-516); a re-entry to Collecting resets every node (DEC-584) |
 | `run_obligation_tip` | when the slot is filled again (the one insertion point, `api/admission.rs`) |
 | `slot_faults.corrupt` | when its block is released, and when the slot is filled again (`api/admission.rs`) |
-| `stalled` (only with logging on, DEC-645) | kept with the first bytes of the block's hash and compared with them; at every new head |
+| `stalled` (only with logging on, DEC-645) | kept with the first bytes of the block's hash and compared with them; at every new head, a completed switch and the return to Collecting |
+| `slot_faults` (only with logging on, DEC-645) | the failing operations of the last bad slot; success of an operation there takes it out |
+| `check_fault` (only with logging on, DEC-650) | the cause of the last failed full check; at Ready and when a check ends with a verdict |
 
 No completeness horizon is kept: Story 6.14 removed Story 6.3's `complete_from_sequence` (DEC-167), its gate conjunct and the pass's computation of it (−4 B), because a balance entry is a snapshot, so undoing a seed is identity on the values, and the states below it follow backwards from the exact inverses (DEC-211). A chain switch keeps everything else in locals of the walk — the virtual tail its replay advances, the pending advance count and value, the recorded pre-switch value — and releases the tail only at its commit (DEC-168).
 
@@ -913,15 +915,15 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), the table 
 
 | Consumer | Schnorr (1 000 nodes) | `bls-min-sig` (258) | `bls-min-pk` (211) | Basis |
 |---|---:|---:|---:|---|
-| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 123 496 | 101 480 | 88 104 | measured (node ELF; the mempool 23 280 B, §6.8) |
+| blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 123 520 | 101 504 | 88 128 | measured (node ELF; the mempool 23 280 B, §6.8) |
 | node statics (USB console, executor pools, channels) | 9 464 | 9 464 | 9 464 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation |
-| Core 0 main stack (blockchain task), required | 37 230 | 60 420 | 72 620 | §8, node-ELF peak × 1.25 |
+| Core 0 main stack (blockchain task), required | 37 250 | 60 410 | 72 620 | §8, node-ELF peak × 1.25 |
 | moonblokz-radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | moonblokz-crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **254 158** | **255 332** | **254 156** | |
-| **Margin** (270 336 − total) | **16 178** ✅ | **15 004** ✅ | **16 180** ✅ | |
+| **Total** | **254 202** | **255 346** | **254 180** | |
+| **Margin** (270 336 − total) | **16 134** ✅ | **14 990** ✅ | **16 156** ✅ | |
 
 **Radio figure:** `memory-config-medium` is counted at its source-confirmed ~60 KB (`moonblokz-radio-lib` README + `lib.rs` profile consts); an earlier ~30-40 KB estimate under-counted it and made the BLS default appear feasible.
 
@@ -1087,9 +1089,9 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 230 B | 123 496 B | 215 812 B | 16 178 B ✅ |
-| `bls-min-sig` | 258 | 60 420 B | 101 480 B | 290 072 B | 15 004 B ✅ |
-| `bls-min-pk` | 211 | 72 620 B | 88 104 B | 285 416 B | 16 180 B ✅ |
+| Schnorr (default) | 1 000 | 37 250 B | 123 520 B | 217 864 B | 16 134 B ✅ |
+| `bls-min-sig` | 258 | 60 410 B | 101 504 B | 291 924 B | 14 990 B ✅ |
+| `bls-min-pk` | 211 | 72 620 B | 88 128 B | 287 316 B | 16 156 B ✅ |
 
 The table is the node build with `logging` after Story 11.2 (2026-12-26). The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits after Story 7.5 were 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 

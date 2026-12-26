@@ -337,7 +337,7 @@ The mempool is empty after a restart (FR30, FR59). Radio outcomes carry no cause
 |---|---|---|---|
 | 1 | Read the control plane once; unreadable for any reason → `Rejected`, no slot is read (DEC-646) | FR59 | built (5.10; without the look at the slots 11.2) |
 | 2 | Load a durable configuration after re-checking its FR7 signature; failure → `Rejected`, nothing erased | FR7, FR8, FR59 | built (5.9, 5.10) |
-| 3 | Rebuild the block-tree from every readable slot (no Tier 1 re-run), resolve parents, rebuild `chain_heads`; a block whose later read fails is left out too (DEC-647) | FR11, FR19, FR59 | built (5.10, 11.2) |
+| 3 | Rebuild the block-tree from every readable slot (no Tier 1 re-run), resolve parents, rebuild `chain_heads`; a block whose later read fails is left out too (DEC-647); a tree that is empty although slots were not → `Rejected` (DEC-651) | FR11, FR19, FR59 | built (5.10, 11.2) |
 | 4 | Without a durable lock, re-establish the tentative configuration from a stored chain-config block | FR8 | built (5.10) |
 | 5 | Run the FR2 → FR3 → FR4 spine (7.1), then re-run the lock-time cleanups; the pass skips the signature checks of a block whose slot flag is set (DEC-428) | FR2–FR4, FR8, FR9 | built (5.10); the slot-flag skip built (12.4) |
 | 6 | Return `ResumedReady` or `ResumedCollecting`; release blocks more than `H` below `S_tail` | FR48, FR59 | built (5.10, 9.1); keeping the horizon built (6.14) |
