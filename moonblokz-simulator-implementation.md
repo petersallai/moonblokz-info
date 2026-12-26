@@ -180,8 +180,8 @@ The current startup path uses a custom `TeeLogger` around `env_logger`.
 This allows the application to:
 
 - emit normal logs,
-- capture the log lines of the running node in memory,
-- put the node's identifier, `[<id>]`, in front of each of them,
+- capture the log lines of the running node in memory, each with the node's identifier beside the text,
+- put the identifier, `[<id>]`, in front of each line that is printed,
 - drain them inside the simulation loop,
 - and attach them to the corresponding node history.
 
