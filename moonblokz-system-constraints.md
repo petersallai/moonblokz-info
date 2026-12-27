@@ -145,14 +145,14 @@ The table is Story 11.6's measurement of the node build with `logging` (2026-12-
 | blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 123 632 | 101 616 | 88 240 | measured (node ELF) |
 | node statics (USB console, executor pools, channels) | 9 464 | 9 464 | 9 464 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation; painted high-water on hardware 2 424 B (Story 12.1) |
-| Core 0 main stack (blockchain task), required | 37 270 | 61 070 | 72 650 | node-ELF peak × 1.25, §3.3 |
+| Core 0 main stack (blockchain task), required | 37 270 | 61 140 | 72 650 | node-ELF peak × 1.25, §3.3 |
 | radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **254 334** | **256 118** | **254 322** | |
-| **Margin (270 336 − total)** | **16 002** ✅ | **14 218** ✅ | **16 014** ✅ | |
+| **Total** | **254 334** | **256 188** | **254 322** | |
+| **Margin (270 336 − total)** | **16 002** ✅ | **14 148** ✅ | **16 014** ✅ | |
 
-**Log records (Stories 11.1, 11.2 and 11.6, DEC-635, DEC-637, DEC-644).** Measured on 2026-12-27 against `main`, both builds of the node (Schnorr / `bls-min-sig` / `bls-min-pk`). With `logging`: flash 238 020 / 311 564 / 307 304 B, static RAM 141 288 / 119 272 / 105 896 B, stack peak 29 816 / 48 856 / 58 120 B, margin 16 002 / 14 218 / 16 014 B. Without: flash 189 932 / 263 956 / 259 420 B, static RAM 141 112 / 119 096 / 105 720 B, stack peak 29 600 / 47 504 / 57 912 B. So all 33 records cost about 48 KB of flash, 176 B of static RAM and 208 to 1 352 B of the peak. The typed errors in the verdicts (DEC-644) stay in the build without logging: about 1.5 KB of flash from Story 11.2, with the restart's corrections, and about 2 KB from Story 11.6; its static RAM is unchanged, and Story 11.6 changes its peak by 0 / +48 / 0 B. The console's longer lines cost 1 424 B of static RAM in both builds (Story 11.1). Under a record the console's `log` takes about 2.5 KB of stack, below the peak.
+**Log records (Stories 11.1, 11.2 and 11.6, DEC-635, DEC-637, DEC-644).** Measured on 2026-12-27 against `main`, both builds of the node (Schnorr / `bls-min-sig` / `bls-min-pk`). With `logging`: flash 239 216 / 312 780 / 308 444 B, static RAM 141 288 / 119 272 / 105 896 B, stack peak 29 816 / 48 912 / 58 120 B, margin 16 002 / 14 148 / 16 014 B. Without: flash 190 116 / 264 112 / 259 596 B, static RAM 141 112 / 119 096 / 105 720 B, stack peak 29 600 / 47 504 / 57 912 B. So all 33 records cost about 48 KB of flash, 176 B of static RAM and 208 to 1 408 B of the peak. The typed errors in the verdicts (DEC-644) stay in the build without logging: about 1.5 KB of flash from Story 11.2, with the restart's corrections, and about 2 KB from Story 11.6; its static RAM is unchanged, and Story 11.6 changes its peak by 0 / +48 / 0 B. The console's longer lines cost 1 424 B of static RAM in both builds (Story 11.1). Under a record the console's `log` takes about 2.5 KB of stack, below the peak.
 
 The radio figure is the **source-confirmed** `memory-config-medium = ~60 KB` (radio module `README.md` + `lib.rs` profile consts; see §6 and §7/D1), additive to the separately-counted Embassy task stacks. The node statics replace the earlier ~4 KB "Embassy executor + statics" estimate. At 1 000 nodes no BLS variant fits, so each fixes a smaller `MAX_NODES` (§3.4). Story 12.1 re-fitted the profiles to 800 / 240 / 95 (margins 779 / 827 / 203 B), with the blockchain task on Core 0's main stack (DEC-289, DEC-297); Story 12.2's stack diet restored exactly 1 000 / 258 / 211 (DEC-300; margins then 3 649 / 4 499 / 2 857 B, largest fits 1 072 / 297 / 254), and the current margins (table above) stay as headroom for the radio roots; the largest fits were last computed after Story 7.5, 1 410 / 452 / 527 nodes with margins of 20 938 / 22 082 / 20 898 B; the linked mempool (Story 7.3, DEC-351) measured 24 304 B, 579 B inside its former 24 883 B reservation line, and 23 280 B since Story 7.4 (DEC-363). Authoritative: architecture §7.3/§7.4/§12.
 
@@ -168,9 +168,9 @@ Per-lever savings: [`moonblokz-blockchain-architecture.md`](./moonblokz-blockcha
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 270 B | 123 632 B | 238 020 B | 16 002 B ✅ |
-| `bls-min-sig` | 258 | 61 070 B | 101 616 B | 311 564 B | 14 218 B ✅ |
-| `bls-min-pk` | 211 | 72 650 B | 88 240 B | 307 304 B | 16 014 B ✅ |
+| Schnorr (default) | 1 000 | 37 270 B | 123 632 B | 239 216 B | 16 002 B ✅ |
+| `bls-min-sig` | 258 | 61 140 B | 101 616 B | 312 780 B | 14 148 B ✅ |
+| `bls-min-pk` | 211 | 72 650 B | 88 240 B | 308 444 B | 16 014 B ✅ |
 
 Re-fitted by Story 12.1 (DEC-297) to 800 / 240 / 95 once the node measured its own build, and restored to exactly 1 000 / 258 / 211, the probe-model profiles, by Story 12.2's stack diet (DEC-300): the rp2040 chain-config write works on bytes (DEC-299), genesis builds its blocks in place (DEC-301), and the approval evidence check builds its key array in place (DEC-302). The profiles live in the board binary (`moonblokz-node-rp2040` `MAX_NODES`) and the footprint probe follows them.
 

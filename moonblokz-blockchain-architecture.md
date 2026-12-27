@@ -491,7 +491,7 @@ impl<const MAX_NODES: usize> VoteEngine<MAX_NODES> {
 
 The introspection getters (`current_capacity_bytes`, `max_capacity_bytes`, similar mempool/vote/blocks accessors) are **feature-gated** behind `#[cfg(feature = "introspection")]`. Default build excludes them. The simulator + telemetry CLI enable the feature for observability; production firmware excludes them to minimize binary size.
 
-**Logging (FR64)** is the second gate that may change a build without changing behavior: a feature per crate, the blockchain's turning on those of the mempool and the vote crate (DEC-626). The `cfg` of the logging feature stands in one logging module, which holds the record macros and the cause type; the cause type travels in internal results only for data that nothing but a record needs, and then has size zero when logging is off; the typed error of a rule is part of the result itself in every build (DEC-644). Built in Story 11.1: the features of the three crates, `src/logging.rs` with the cause type, and the phase and head records. Built in Story 11.2: the records of the boot, the way to Ready, received blocks, the head, the branches and the faults, and the words of the typed errors (`src/why.rs`). Built in Story 11.6: the records of the node's own blocks, deviations and support, twins, transactions and messages, and the trials; the mempool and the vote crate each have their own `src/logging.rs` for the eviction and the vote steps. A record is written after the change it states and reads nothing from storage. The accessors show state, the records show events. Conditional compilation other than these two gates is refused by a test in the blockchain crate (FR62, DEC-634).
+**Logging (FR64)** is the second gate that may change a build without changing behavior: a feature per crate, the blockchain's turning on those of the mempool and the vote crate (DEC-626). The `cfg` of the logging feature stands in one logging module, which holds the record macros and the cause type; the cause type travels in internal results only for data that nothing but a record needs, and then has size zero when logging is off; the typed error of a rule is part of the result itself in every build (DEC-644). Built in Story 11.1: the features of the three crates, `src/logging.rs` with the cause type, and the phase and head records. Built in Story 11.2: the records of the boot, the way to Ready, received blocks, the head, the branches and the faults, and the words of the typed errors (`src/why.rs`; the fixed word of one call site stands in that call). Built in Story 11.6: the records of the node's own blocks, deviations and support, twins, transactions and messages, and the trials; the mempool and the vote crate each have their own `src/logging.rs` for the eviction and the vote steps. A record is written after the change it states and reads nothing from storage. The accessors show state, the records show events. Conditional compilation other than these two gates is refused by a test in the blockchain crate (FR62, DEC-634).
 
 ### 3.6 Boot modes — genesis / join / restart
 
@@ -769,7 +769,7 @@ next_obligation:       Option<TailObligation>, // 1 B  the next block's FR48 obl
 | `slot_faults.corrupt` | when its block is released, and when the slot is filled again (`api/admission.rs`) |
 | `stalled` (only with logging on, DEC-645) | kept with the first bytes of the block's hash and compared with them; at every new head, a completed switch and the return to Collecting |
 | `slot_faults` (only with logging on, DEC-645) | the failing operations of the last bad slot; success of an operation there takes it out |
-| `creation_told`, `approval_told`, `support_off_told`, `grace_told`, `parent_told`, `twins_told` (only with logging on, DEC-645) | the last thing told of record 18, 20, 23, 19, 28 and 24; a new head, a created block and the return to Collecting forget the first; a rebuilt active set the third; a schedule that starts again the fourth; a request that goes out the fifth; the last holds eight twins and drops the oldest |
+| `creation_told`, `approval_told`, `support_off_told`, `grace_told`, `parent_told`, `twins_told` (only with logging on, DEC-645) | the last thing told of record 18, 20, 23, 19, 28 and 24; a new head, a created block and the return to Collecting forget the first; an approval that opens the second; a rebuilt active set the third; a schedule that starts again the fourth; leaving Ready the third and the fourth; a request that goes out the fifth; the last holds eight twins and drops the oldest |
 | `check_fault` (only with logging on, DEC-650) | the cause of the last failed full check; at Ready and when a check ends with a verdict |
 
 No completeness horizon is kept: Story 6.14 removed Story 6.3's `complete_from_sequence` (DEC-167), its gate conjunct and the pass's computation of it (−4 B), because a balance entry is a snapshot, so undoing a seed is identity on the values, and the states below it follow backwards from the exact inverses (DEC-211). A chain switch keeps everything else in locals of the walk — the virtual tail its replay advances, the pending advance count and value, the recorded pre-switch value — and releases the tail only at its commit (DEC-168).
@@ -919,12 +919,12 @@ Measured on the node's own build since Story 12.1 (DEC-289, DEC-297), the table 
 | blockchain task pool (`Blockchain` incl. vote and mempool + by-value arguments) | 123 632 | 101 616 | 88 240 | measured (node ELF; the mempool 23 280 B, §6.8) |
 | node statics (USB console, executor pools, channels) | 9 464 | 9 464 | 9 464 | measured (node build) |
 | Core 1 stack (USB console; later the radio) | 8 192 | 8 192 | 8 192 | reservation |
-| Core 0 main stack (blockchain task), required | 37 270 | 61 070 | 72 650 | §8, node-ELF peak × 1.25 |
+| Core 0 main stack (blockchain task), required | 37 270 | 61 140 | 72 650 | §8, node-ELF peak × 1.25 |
 | moonblokz-radio-lib (memory-config-medium) | 61 440 | 61 440 | 61 440 | ~60 KB, source-confirmed |
 | moonblokz-crypto-lib scratch | 4 096 | 4 096 | 4 096 | estimate |
 | Core 1 radio tasks | 10 240 | 10 240 | 10 240 | estimate, not linked yet |
-| **Total** | **254 334** | **256 118** | **254 322** | |
-| **Margin** (270 336 − total) | **16 002** ✅ | **14 218** ✅ | **16 014** ✅ | |
+| **Total** | **254 334** | **256 188** | **254 322** | |
+| **Margin** (270 336 − total) | **16 002** ✅ | **14 148** ✅ | **16 014** ✅ | |
 
 **Radio figure:** `memory-config-medium` is counted at its source-confirmed ~60 KB (`moonblokz-radio-lib` README + `lib.rs` profile consts); an earlier ~30-40 KB estimate under-counted it and made the BLS default appear feasible.
 
@@ -1090,9 +1090,9 @@ Built and measured in Story 6.17 (DEC-254) with the footprint probe (`footprint.
 
 | Profile | `MAX_NODES` | Blockchain stack (Core 0, required) | Blockchain task pool | Node flash (measured) | Margin (264 KB) |
 |---|---:|---:|---:|---:|---:|
-| Schnorr (default) | 1 000 | 37 270 B | 123 632 B | 238 020 B | 16 002 B ✅ |
-| `bls-min-sig` | 258 | 61 070 B | 101 616 B | 311 564 B | 14 218 B ✅ |
-| `bls-min-pk` | 211 | 72 650 B | 88 240 B | 307 304 B | 16 014 B ✅ |
+| Schnorr (default) | 1 000 | 37 270 B | 123 632 B | 239 216 B | 16 002 B ✅ |
+| `bls-min-sig` | 258 | 61 140 B | 101 616 B | 312 780 B | 14 148 B ✅ |
+| `bls-min-pk` | 211 | 72 650 B | 88 240 B | 308 444 B | 16 014 B ✅ |
 
 The table is the node build with `logging` after Story 11.6 (2026-12-27). The probe model fitted 1 000 / 258 / 211 with margins 4 373 / 101 / 21 B. Story 12.1 re-fitted the node's own build to 800 / 240 / 95 (margins 779 / 827 / 203 B, DEC-297); Story 12.2's stack diet restored 1 000 / 258 / 211 exactly (DEC-300), the margins kept as headroom for the mempool link and the radio roots (largest fits 1 072 / 297 / 254). Since Story 7.3 the mempool is measured inside the pool (24 304 B, DEC-351; 23 280 B since Story 7.4, DEC-363), and the largest fits after Story 7.5 were 1 410 / 452 / 527 since Story 7.5 (1 436 / 451 / 524 before its node seed, DEC-377).
 
