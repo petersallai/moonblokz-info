@@ -326,7 +326,8 @@ impl<...> Blockchain<...> {
 
     // === Tick (1) ===
     pub fn on_tick(&mut self, now: u64) -> CallResult<TickOutcome>;
-    // Read-only accessor of the block SendCreatedBlock / RelayReleasedBlock names (DEC-447, DEC-457): None when the slot no longer holds that hash
+    // Read-only accessor of the block SendCreatedBlock / RelayReleasedBlock names (DEC-447, DEC-457): None when the slot no longer holds that hash.
+    // It notes a corrupt slot like the queries, so it is an event of an FR63 replay (DEC-656)
     pub fn stored_block<'b>(&self, stored: &StoredBlock, buf: &'b mut [u8; MAX_BLOCK_SIZE]) -> Option<BlockView<'b>>;
     // SendMempoolReplenishmentRequest's content (FR46, DEC-461): the hash_crc32 values of the includable set at the next
     // sequence in FR45 order, at most min(out.len(), REPLENISHMENT_SNAPSHOT_MAX); the count written; empty outside Ready
@@ -1006,7 +1007,7 @@ The blockchain design is **fully compatible** with the existing `moonblokz-radio
 | Multiple parallel instances | Const-generic + owned struct — independent `Blockchain::<...>::init(&mut slot, ...)` (into a local `MaybeUninit` slot) per simulated node | ✓ |
 | No alloc dependency | heapless / array / const-generic everywhere | ✓ |
 | Storage backend trait-based | The simulator supplies its own storage; the signature scheme is the same as on the device (FR62, DEC-634) | ✓ |
-| Deterministic sync execution | Sync API + monotonic `now: u64` input → replay-friendly (FR63) | ✓ |
+| Deterministic sync execution | Sync API + monotonic `now: u64` input → replay-friendly (FR63); checked by `src/api/tests/rerun.rs`, which runs recorded sessions twice and compares every field (DEC-632) and fixes their result in one digest for each signature scheme (DEC-658) | ✓ |
 | Compile-time backend variability | Const-generic params + crypto feature flag | ✓ |
 
 **Integration** (Story 12.11): each simulated node is one task that calls `moonblokz_node_runtime`'s `run` (§1.4), as the firmware does, with the simulator's storage, radio and time driver. The `Blockchain` in it owns its mempool and vote engine. A wrapper around the task's future sets the current node before each poll and restores it after, so the logger can prefix the node's records (DEC-626); it relies on all simulated nodes sharing one executor thread.
