@@ -1004,7 +1004,7 @@ The blockchain design is **fully compatible** with the existing `moonblokz-radio
 | `no_std` | All three new crates (`moonblokz-blockchain`, `moonblokz-mempool`, `moonblokz-vote`) are `#![no_std]` | ✓ |
 | Runs on std host | no_std crates compile on std targets if no `alloc` dependency | ✓ |
 | No `'static` requirement | Sync API + owned `Blockchain` instance — no `'static` queues, no globals | ✓ |
-| Multiple parallel instances | Const-generic + owned struct — independent `Blockchain::<...>::init(&mut slot, ...)` (into a local `MaybeUninit` slot) per simulated node | ✓ |
+| Multiple parallel instances | Const-generic + owned struct — independent `Blockchain::<...>::init(&mut slot, ...)` (into a local `MaybeUninit` slot) per simulated node; checked by `src/api/tests/rerun.rs`, which runs seven nodes side by side in one thread and in seven threads (Story 11.5) | ✓ |
 | No alloc dependency | heapless / array / const-generic everywhere | ✓ |
 | Storage backend trait-based | The simulator supplies its own storage; the signature scheme is the same as on the device (FR62, DEC-634) | ✓ |
 | Deterministic sync execution | Sync API + monotonic `now: u64` input → replay-friendly (FR63); checked by `src/api/tests/rerun.rs`, which runs recorded sessions twice and compares every field (DEC-632), with faults of every storage operation (DEC-660), and fixes their result in one digest for each signature scheme (DEC-658) | ✓ |
@@ -1012,7 +1012,7 @@ The blockchain design is **fully compatible** with the existing `moonblokz-radio
 
 **Integration** (Story 12.11): each simulated node is one task that calls `moonblokz_node_runtime`'s `run` (§1.4), as the firmware does, with the simulator's storage, radio and time driver. The `Blockchain` in it owns its mempool and vote engine. A wrapper around the task's future sets the current node before each poll and restores it after, so the logger can prefix the node's records (DEC-626); it relies on all simulated nodes sharing one executor thread.
 
-**Parity check** (Story 11.5, DEC-633): the RP2040 bench replays recorded sequences on the board and on the host and compares a digest of each complete outcome with its `NextCall`, and of the query answers at the end. It is the only run that shows a fault of the 32-bit `usize`. The replay test inside the crate compares every field, on the host only (DEC-632).
+**Parity check** (Story 11.5, DEC-633, DEC-661, DEC-662): recorded sequences are replayed on the RP2040, on an emulated 32-bit processor (QEMU) and on the host, by the same replay code and with the production profile. A digest of each complete outcome with its `NextCall`, and of the query answers at the end of every session, is compared. The emulated run is a gate of every story that changes a linked crate; the board adds the flash storage and the real processor, in Story 11.5 and before a release. These two are the only runs that show a fault of the 32-bit `usize`, and only where a value needs more than 32 bits, so one session has amounts that do. The replay test inside the crate compares every field, on the host only (DEC-632).
 
 **Critical**: the blockchain never requires `'static` queues, so no `Box::leak()` is needed on the blockchain state (the simulator already uses `Box::leak()` for radio queues — that's a radio-lib requirement, not a blockchain one).
 
